@@ -420,6 +420,8 @@ fun AgentHomeScreen(
                 is AgentFeedRow.Split -> null
                 // The new sidebar's own entries; search finds them as artifacts, pages and conversations.
                 is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog, is AgentFeedRow.AgentEntry -> null
+                // Its items are found as their own rows.
+                is AgentFeedRow.TabFolder -> null
                 is AgentFeedRow.Section -> null
             }
         }
