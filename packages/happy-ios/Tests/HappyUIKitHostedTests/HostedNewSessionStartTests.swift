@@ -217,6 +217,39 @@ final class HostedNewSessionStartTests: XCTestCase {
         }
     }
 
+    /// The page opens on Thread every time, whatever was picked last; the
+    /// checkmark goes where the pick does, the three rows never moving, and
+    /// the finder takes Go to's place under them.
+    func testTheNewTabPageOpensOnThreadEachTimeAndASwitchMovesNoStart() async throws {
+        try await pair()
+        UserDefaults.standard.set("dm", forKey: "newTab.start")
+        defer { UserDefaults.standard.removeObject(forKey: "newTab.start") }
+        for _ in 0..<2 {
+            let (chat, _) = try await newWork()
+            let tab = try XCTUnwrap(Self.views(chat.view).compactMap { $0 as? NewTabView }.first)
+            let starts = try ["thread", "channel", "dm"].map { id in try XCTUnwrap(Self.views(tab).first { $0.accessibilityIdentifier == "new-tab-" + id } as? NewTabRow) }
+            let spaces = try XCTUnwrap(Self.views(tab).first { $0.accessibilityIdentifier == "new-tab-go-spaces" })
+            chat.view.layoutIfNeeded()
+            func frames() -> [CGRect] { starts.map { $0.convert($0.bounds, to: chat.view) } }
+            XCTAssertEqual(tab.start, .thread)
+            XCTAssertEqual(starts.map(\.isSelected), [true, false, false])
+            let rest = frames()
+            XCTAssertGreaterThanOrEqual(rest[0].height, 56)
+            XCTAssertEqual(spaces.convert(spaces.bounds, to: chat.view).minY, rest[2].maxY, accuracy: 0.5)
+            for (index, start) in [(1, NewTab.Start.channel), (2, .dm), (0, .thread)] {
+                tab.onStart?(start)
+                chat.view.layoutIfNeeded()
+                XCTAssertEqual(starts.map(\.isSelected), (0..<3).map { $0 == index })
+                XCTAssertEqual(frames(), rest)
+                XCTAssertEqual(tab.field.superview?.isHidden, start == .thread)
+                XCTAssertEqual(spaces.superview?.isHidden, start != .thread)
+                if start != .thread { XCTAssertGreaterThan(tab.field.convert(tab.field.bounds, to: chat.view).minY, rest[2].maxY) }
+            }
+            tab.onStart?(.channel)
+            window?.isHidden = true
+        }
+    }
+
     /// GPT Sol's effort chip opens its efforts and, under them, the speeds
     /// the computer names; Ultrafast picked goes with the first message as
     /// it is and is remembered for the model. Opus has no speeds to offer.

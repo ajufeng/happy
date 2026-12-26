@@ -1426,7 +1426,7 @@ actor ClusterServer: AgentTransport {
 @MainActor
 final class ClusterHarness {
     /// The New Tab page, as a finger would use it: `-cycle` picks Thread,
-    /// Channel and DM in turn and writes where each card, the slot and the
+    /// Channel and DM in turn and writes where each Start, the finder and the
     /// composer were to `newtab-frames.txt` in Documents; `-pick <row>`
     /// taps a finder's row (`general`, `olga`, `person-ada`, `create`);
     /// `-query <words>` types into the finder; `-type <words>` into the
@@ -1446,7 +1446,7 @@ final class ClusterHarness {
                 try? await Task.sleep(for: .seconds(0.4))
                 let ids = ["new-tab-thread", "new-tab-channel", "new-tab-dm"]
                 var parts = ids.compactMap { id in Self.find(id, in: tab).map { "\(id)=\(NSCoder.string(for: $0.convert($0.bounds, to: nil)))" } }
-                if let slot = Self.find("new-tab-find", in: tab)?.superview?.superview { parts.append("slot=\(NSCoder.string(for: slot.convert(slot.bounds, to: nil)))") }
+                if let finder = Self.find("new-tab-find", in: tab)?.superview { parts.append("finder=\(NSCoder.string(for: finder.convert(finder.bounds, to: nil)))") }
                 parts.append("composer=\(NSCoder.string(for: chat.card.convert(chat.card.bounds, to: nil)))")
                 lines.append("\(start.rawValue): " + parts.joined(separator: " "))
             }
@@ -1490,7 +1490,7 @@ final class ClusterHarness {
             tab.field.becomeFirstResponder()
             try? await Task.sleep(for: .seconds(1))
         }
-        // `-measure`: every card and the slot on screen, and the header's
+        // `-measure`: every row and the finder on screen, and the header's
         // parts (the bar, its buttons), to `newtab-measure.txt`, with
         // whether any of them meet.
         if arguments.contains("-measure") {
@@ -1964,8 +1964,8 @@ final class ClusterHarness {
                 // timed from the push to the frame every card's art is drawn.
                 await artTiming(session: session, navigation: navigation)
             case "newwork":
-                // `-newtab thread|channel|dm`: the New Tab page's Start, as this device remembers it.
-                if let start = value("-newtab", in: arguments).flatMap(NewTab.Start.init(rawValue:)) { NewTab.saveStart(start) }
+                // `-newtab thread|channel|dm`: the New Tab page's Start, picked before it shows.
+                let start = value("-newtab", in: arguments).flatMap(NewTab.Start.init(rawValue:)) ?? .thread
                 // New work on a server whose bots its admin bot makes: a task, no Task | Bot.
                 let task = NewTask(client: session.client)
                 // `-draft <words>`: words kept from before wait in its composer.
@@ -1975,6 +1975,8 @@ final class ClusterHarness {
                 let chat = await NewWork.chat(session, task: task)
                 // `-nokeyboard`: as it stands once the keyboard went down.
                 if arguments.contains("-nokeyboard") { chat.focusesOnOpen = false }
+                chat.loadViewIfNeeded()
+                if start != .thread { Self.find(NewTabView.self, in: chat.view)?.onStart?(start) }
                 // `-push`: pushed from home as the app does, once home has settled.
                 let pushes = arguments.contains("-push")
                 if pushes { try? await Task.sleep(for: .seconds(4)) }

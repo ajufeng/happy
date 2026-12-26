@@ -1,8 +1,8 @@
 import Foundation
 
 /// The New Tab page: new work's empty conversation, with what it starts
-/// (Thread, Channel or DM) as cards over a slot that is the same size
-/// whichever is picked (`NewTabLayout`). A thread is new work as ever; a
+/// (Thread, Channel or DM) as the first rows of a list (`NewTabLayout`),
+/// Thread picked each time it opens. A thread is new work as ever; a
 /// channel or a DM sends the composer's words there and opens it.
 public enum NewTab {
     public enum Start: String, CaseIterable, Equatable, Sendable {
@@ -10,17 +10,6 @@ public enum NewTab {
         case channel
         case dm
     }
-
-    /// The last Start picked on this device; Thread when none was.
-    public static func savedStart(in defaults: UserDefaults = .standard) -> Start {
-        defaults.string(forKey: startKey).flatMap(Start.init(rawValue:)) ?? .thread
-    }
-
-    public static func saveStart(_ start: Start, in defaults: UserDefaults = .standard) {
-        defaults.set(start.rawValue, forKey: startKey)
-    }
-
-    static let startKey = "newTab.start"
 
     /// Where a channel or DM message goes: the "In:" or "To:" of the
     /// composer.
@@ -40,7 +29,7 @@ public enum NewTab {
         }
     }
 
-    /// One row of the slot's finder.
+    /// One row of the finder.
     public enum Item: Equatable, Sendable {
         /// "+ New channel" or "+ New group DM".
         case new

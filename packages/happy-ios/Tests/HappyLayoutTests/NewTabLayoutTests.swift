@@ -5,226 +5,211 @@ import CoreGraphics
 import HappyLayout
 import XCTest
 
-/// The New Tab page's cards over new work's composer: Thread, Channel and
-/// DM over a slot of one fixed size, and the "In:"/"To:" row right over the
-/// composer. Nothing here depends on which Start is picked, so a switch
-/// moves nothing.
+/// The New Tab page's list over new work's composer: Thread, Channel and DM
+/// from the top, over Go to or a finder, whichever Start is picked.
 final class NewTabLayoutTests: XCTestCase {
     private typealias M = NewTabLayout.Metrics
     private let composer = CGRect(x: 8, y: 729, width: 386, height: 103)
 
-    func testTheBlockStandsInTheMiddleOfTheArea() {
-        let layout = NewTabLayout(width: 402, top: 116, composer: composer)
-        XCTAssertTrue(layout.fits)
-        XCTAssertFalse(layout.scrolls)
-        XCTAssertEqual(layout.target, CGRect(x: 16, y: 729 - M.targetToComposer - M.targetHeight, width: 370, height: M.targetHeight))
-        XCTAssertEqual(layout.area, CGRect(x: 0, y: 116, width: 402, height: layout.target.minY - 116))
-        XCTAssertEqual(layout.contentHeight, layout.area.height)
-        XCTAssertEqual(layout.startsRow.width, 402 - 2 * M.side)
-        XCTAssertEqual(layout.startsRow.minY, ((layout.area.height - M.blockHeight) / 2).rounded(.down))
-        XCTAssertEqual(layout.slot.minY, layout.startsRow.minY + M.slotTop)
-        XCTAssertEqual(layout.slot.height, M.slotHeight)
-        XCTAssertEqual(layout.frame, CGRect(x: 0, y: 116, width: 402, height: layout.target.maxY - 116))
+    /// Under a header whose foot is at 116, the composer's top at `y`.
+    private func layout(_ y: CGFloat = 729, finder: Bool = false, finderHeight: CGFloat = 0, goTo: CGFloat = 1, held: CGFloat = 0) -> NewTabLayout {
+        NewTabLayout(width: 402, top: 116, composer: CGRect(x: 8, y: y, width: 386, height: 103), finder: finder, finderHeight: finderHeight, goTo: goTo, held: held)
     }
 
-    func testThreeCardsAcrossTheStartsAndNineGoToCards() {
-        let layout = NewTabLayout(width: 402, top: 116, composer: composer)
+    func testThreadsListRunsFromTheHeaderToTheComposer() {
+        let layout = layout()
+        XCTAssertEqual(layout.area, CGRect(x: 0, y: 116, width: 402, height: 613))
+        XCTAssertEqual(layout.frame, layout.area)
         XCTAssertEqual(layout.starts, [
-            CGRect(x: 0, y: 0, width: 118, height: M.cardHeight),
-            CGRect(x: 126, y: 0, width: 118, height: M.cardHeight),
-            CGRect(x: 252, y: 0, width: 118, height: M.cardHeight),
+            CGRect(x: 0, y: 4, width: 402, height: 56),
+            CGRect(x: 0, y: 60, width: 402, height: 56),
+            CGRect(x: 0, y: 116, width: 402, height: 56),
         ])
-        // Nine Go to cards, three rows of three, in a slot of three cards' height.
-        XCTAssertEqual(M.slotHeight, 3 * M.cardHeight + 2 * M.cardGap)
-        XCTAssertEqual(layout.goTo.count, 9)
-        XCTAssertEqual(Array(layout.goTo[0..<3]), layout.starts)
-        XCTAssertEqual(Array(layout.goTo[3..<6]), layout.starts.map { $0.offsetBy(dx: 0, dy: M.cardHeight + M.cardGap) })
-        XCTAssertEqual(Array(layout.goTo[6..<9]), layout.starts.map { $0.offsetBy(dx: 0, dy: 2 * (M.cardHeight + M.cardGap)) })
-        XCTAssertEqual(layout.goTo[8].maxY, M.slotHeight)
-        XCTAssertEqual(layout.slot.size, CGSize(width: 370, height: M.slotHeight))
-        XCTAssertEqual(layout.field, CGRect(x: M.fieldInset, y: M.fieldInset, width: 370 - 2 * M.fieldInset, height: M.fieldHeight))
-        XCTAssertEqual(layout.list.maxY, M.slotHeight)
+        XCTAssertEqual(layout.places, CGRect(x: 0, y: 172, width: 402, height: 504))
+        XCTAssertEqual(layout.placeRows.count, 9)
+        XCTAssertEqual(layout.placeRows.first, CGRect(x: 0, y: 0, width: 402, height: 56))
+        XCTAssertEqual(layout.placeRows.last, CGRect(x: 0, y: 448, width: 402, height: 56))
+        XCTAssertEqual(layout.contentHeight, 684)
+        XCTAssertEqual(layout.maxOffset, 71)
+        XCTAssertTrue(layout.scrolls)
+        XCTAssertEqual(layout.placesAlpha, 1)
     }
 
-    /// The layout with an area `room` high under a header whose foot is at 116.
-    private func layout(room: CGFloat, finding: Bool = false) -> NewTabLayout {
-        let y = 116 + room + M.targetHeight + M.targetToComposer
-        return NewTabLayout(width: 402, top: 116, composer: CGRect(x: 8, y: y, width: 386, height: 103), finding: finding)
+    /// With room for all of it the list stays at the top, and doesn't scroll.
+    func testWithRoomTheListStaysAtTheTop() {
+        let layout = layout(1000)
+        XCTAssertEqual(layout.starts[0].minY, M.top)
+        XCTAssertFalse(layout.scrolls)
+        XCTAssertEqual(layout.contentHeight, layout.area.height)
     }
 
-    /// Short of room nothing is hidden: the whole block lies top to bottom
-    /// in the content, the Starts first, and scrolls as one.
-    func testShortOfRoomTheWholeBlockScrollsAsOne() {
-        for room in stride(from: CGFloat(0), through: 600, by: 2) {
-            for finding in [false, true] {
-                let layout = layout(room: room, finding: finding)
-                XCTAssertEqual(layout.area.minY, 116, "room \(room)")
-                XCTAssertEqual(layout.area.maxY, max(116, layout.target.minY), "room \(room)")
-                XCTAssertEqual(layout.scrolls, !layout.fits, "room \(room) finding \(finding)")
-                XCTAssertEqual(layout.startsRow.height, M.cardHeight)
-                XCTAssertEqual(layout.slot.minY, layout.startsRow.minY + M.slotTop, "room \(room)")
-                XCTAssertGreaterThanOrEqual(layout.startsRow.minY, 0, "room \(room)")
-                if !layout.fits {
-                    // Top to bottom, from the top: the Starts show first.
-                    XCTAssertEqual(layout.startsRow.minY, M.margin, "room \(room)")
-                    XCTAssertEqual(layout.contentHeight, layout.slot.maxY + M.margin, "room \(room)")
+    func testAFindersListEndsAtItsTargetRow() {
+        let layout = layout(finder: true, finderHeight: 256)
+        XCTAssertEqual(layout.target, CGRect(x: 16, y: 687, width: 370, height: 36))
+        XCTAssertEqual(layout.area, CGRect(x: 0, y: 116, width: 402, height: 571))
+        XCTAssertEqual(layout.frame, CGRect(x: 0, y: 116, width: 402, height: 613))
+        XCTAssertEqual(layout.targetInFrame, CGRect(x: 16, y: 571, width: 370, height: 36))
+        XCTAssertEqual(layout.field, CGRect(x: 16, y: 10, width: 370, height: 36))
+        XCTAssertEqual(layout.rows, CGRect(x: 0, y: 56, width: 402, height: 515))
+        XCTAssertEqual(layout.finder(at: 0), CGRect(x: 0, y: 172, width: 402, height: 571))
+        // 172 of Starts, the field's 56, its rows and 8 fit in 571.
+        XCTAssertFalse(layout.scrolls)
+        XCTAssertEqual(layout.reveal, 0)
+    }
+
+    /// The Starts are where they are whichever is picked, wherever the
+    /// composer is, however much of Go to there is.
+    func testNothingMovesTheStarts() {
+        let rest = layout().starts
+        for y in stride(from: CGFloat(100), through: 900, by: 7) {
+            for finder in [false, true] {
+                for goTo in [CGFloat(0), 0.3, 1] {
+                    let layout = layout(y, finder: finder, finderHeight: 1000, goTo: goTo)
+                    XCTAssertEqual(layout.starts, rest, "y \(y)")
+                    XCTAssertEqual(layout.places.minY, rest[2].maxY, "y \(y)")
+                    XCTAssertEqual(layout.finder(at: 0).minY, rest[2].maxY, "y \(y)")
                 }
-                if !finding { XCTAssertEqual(layout.slot.height, M.slotHeight, "room \(room)") }
             }
         }
     }
 
-    /// Thread shows no row: its scroll view runs on over the row's room to
-    /// the composer, while what lies in it stays where it is for Channel
-    /// and DM, so switching moves nothing.
-    func testShortOfRoomThreadScrollsOverTheRowsRoom() {
-        for y in stride(from: CGFloat(140), through: 800, by: 3) {
-            let composer = CGRect(x: 8, y: y, width: 386, height: 103)
-            let thread = NewTabLayout(width: 402, top: 116, composer: composer, row: false)
-            let channel = NewTabLayout(width: 402, top: 116, composer: composer)
-            XCTAssertEqual(thread.fits, channel.fits, "y \(y)")
-            XCTAssertEqual(thread.startsRow, channel.startsRow, "y \(y)")
-            XCTAssertEqual(thread.slot, channel.slot, "y \(y)")
-            XCTAssertEqual(thread.frame, channel.frame, "y \(y)")
-            XCTAssertEqual(thread.area.maxY, max(116, thread.target.maxY), "y \(y)")
-            XCTAssertLessThanOrEqual(thread.area.maxY, composer.minY - M.targetToComposer)
-            XCTAssertLessThanOrEqual(thread.maxOffset, channel.maxOffset, "y \(y)")
-            if channel.fits {
-                XCTAssertEqual(thread.contentHeight, channel.contentHeight, "y \(y)")
-                XCTAssertFalse(thread.scrolls, "y \(y)")
-            }
-        }
-    }
-
-    /// The finder typed into fills what the room leaves under the Starts:
-    /// scrolled to the end, its field shows whole.
-    func testTheFinderFillsTheRoomItsFieldShowingAtTheEnd() {
-        for room in stride(from: CGFloat(60), through: 2 * M.margin + M.blockHeight - 1, by: 3) {
-            let layout = layout(room: room, finding: true)
-            let field = layout.field.offsetBy(dx: layout.slot.minX, dy: layout.slot.minY - layout.maxOffset)
-            XCTAssertGreaterThanOrEqual(field.minY, 0, "room \(room)")
-            XCTAssertLessThanOrEqual(field.maxY, layout.area.height, "room \(room)")
-            XCTAssertLessThanOrEqual(layout.slot.height, M.slotHeight)
-        }
-    }
-
-    /// With room for all of it, typing into the finder lays out as ever.
-    func testWithRoomTheFinderLaysOutAsEver() {
-        for room in [2 * M.margin + M.blockHeight, 2 * M.margin + M.blockHeight + 120] {
-            XCTAssertEqual(layout(room: room, finding: true), layout(room: room))
-        }
-    }
-
-    /// Never above the header's foot nor into the row: the scroll view is
-    /// between the two and clips its content; with room, the block is in it.
-    func testNothingEverGoesAboveTheHeaderOrIntoTheRow() {
-        for y in stride(from: CGFloat(140), through: 800, by: 3) {
-            for finding in [false, true] {
-                let layout = NewTabLayout(width: 402, top: 116, composer: CGRect(x: 8, y: y, width: 386, height: 103), finding: finding)
+    /// Never above the header's foot, nor under the composer or the target
+    /// row over it: the scroll view is between the two and clips the rest.
+    func testNothingGoesAboveTheHeaderOrUnderTheComposer() {
+        for y in stride(from: CGFloat(60), through: 900, by: 3) {
+            let thread = layout(y), channel = layout(y, finder: true, finderHeight: 600)
+            for layout in [thread, channel] {
                 XCTAssertEqual(layout.area.minY, 116, "y \(y)")
-                XCTAssertLessThanOrEqual(layout.area.maxY, max(116, layout.target.minY), "y \(y)")
-                if layout.fits {
-                    XCTAssertGreaterThanOrEqual(layout.area.minY + layout.startsRow.minY, 116 + M.margin, "y \(y)")
-                    XCTAssertLessThanOrEqual(layout.area.minY + layout.slot.maxY, layout.target.minY - M.margin, "y \(y)")
-                }
+                XCTAssertGreaterThanOrEqual(layout.area.height, 0, "y \(y)")
+            }
+            XCTAssertEqual(thread.area.maxY, max(116, y), "y \(y)")
+            XCTAssertEqual(channel.area.maxY, max(116, channel.target.minY), "y \(y)")
+            XCTAssertLessThanOrEqual(channel.target.maxY, y - M.targetToComposer, "y \(y)")
+        }
+    }
+
+    /// Scrolled to its end the last row shows whole, over the bottom margin.
+    func testTheLastRowShowsWholeAtTheEnd() {
+        for y in stride(from: CGFloat(330), through: 780, by: 9) {
+            let thread = layout(y)
+            XCTAssertEqual(thread.places.maxY - thread.maxOffset, min(676, thread.area.height - M.bottom), accuracy: 0.001, "y \(y)")
+            let channel = layout(y, finder: true, finderHeight: 1200)
+            let end = channel.finder(at: channel.maxOffset)
+            let last = end.minY + channel.rows.minY + 1200 - channel.rowsOffset(at: channel.maxOffset) - channel.maxOffset
+            XCTAssertEqual(last, channel.area.height - M.bottom, accuracy: 0.001, "y \(y)")
+        }
+    }
+
+    /// The finder goes up with the list until its field is at the area's
+    /// top, and stays there, its rows going on behind it.
+    func testTheFieldStaysAtTheTopAndItsRowsGoOn() {
+        let layout = layout(finder: true, finderHeight: 2000)
+        XCTAssertEqual(layout.finder(at: 100).minY, 172)
+        XCTAssertEqual(layout.rowsOffset(at: 100), 0)
+        XCTAssertEqual(layout.finder(at: 172).minY, 172)
+        XCTAssertEqual(layout.rowsOffset(at: 172), 0)
+        XCTAssertEqual(layout.finder(at: 500).minY, 500)
+        XCTAssertEqual(layout.rowsOffset(at: 500), 328)
+        // Pulled down past the top it goes with the rest.
+        XCTAssertEqual(layout.finder(at: -40).minY, 172)
+        XCTAssertEqual(layout.rowsOffset(at: -40), 0)
+    }
+
+    /// Typed into, the field shows whole over the keyboard with as many of
+    /// its rows as there is room for, up to four, however few it has.
+    func testTheFinderTypedIntoShowsOverTheKeyboard() {
+        for y in stride(from: CGFloat(116 + 42 + 56), through: 900, by: 3) {
+            for height in [CGFloat(0), 56, 3000] {
+                let layout = layout(y, finder: true, finderHeight: height)
+                XCTAssertLessThanOrEqual(layout.reveal, layout.maxOffset, "y \(y)")
+                let top = layout.finder(at: layout.reveal).minY - layout.reveal
+                XCTAssertGreaterThanOrEqual(top, 0, "y \(y)")
+                XCTAssertLessThanOrEqual(top + layout.field.maxY, layout.area.height, "y \(y)")
+                XCTAssertTrue(top == 0 || layout.area.height - top >= M.fieldBlock + 4 * 56, "y \(y)")
+                XCTAssertEqual(layout.rowsOffset(at: layout.reveal), 0)
             }
         }
+        XCTAssertEqual(layout(430, finder: true).reveal, 172)
+        XCTAssertEqual(layout(560, finder: true).reveal, 50)
     }
 
-    /// A narrow window (an iPad's Slide Over or a third of its Split View)
-    /// keeps three cards across, inside its sides.
-    func testANarrowWindowKeepsThreeCardsAcrossInsideIt() {
-        for width in [CGFloat(320), 375, 438, 507] {
-            let layout = NewTabLayout(width: width, top: 80, composer: CGRect(x: 8, y: 900, width: width - 16, height: 100))
-            XCTAssertEqual(layout.startsRow.minX, M.side, "width \(width)")
-            XCTAssertEqual(layout.startsRow.maxX, width - M.side, "width \(width)")
-            XCTAssertEqual(layout.starts.count, 3)
-            XCTAssertGreaterThan(layout.starts[0].width, 80, "width \(width)")
-            XCTAssertLessThanOrEqual(layout.goTo[5].maxX, layout.startsRow.width, "width \(width)")
+    /// The reveal goes with the keyboard, never faster than it.
+    func testTheRevealFollowsTheKeyboardWithoutAJump() {
+        var last = layout(900, finder: true).reveal
+        XCTAssertEqual(last, 0)
+        for y in stride(from: CGFloat(899), through: 200, by: -1) {
+            let reveal = layout(y, finder: true).reveal
+            XCTAssertGreaterThanOrEqual(reveal, last, "y \(y)")
+            XCTAssertLessThanOrEqual(reveal - last, 1, "y \(y)")
+            last = reveal
         }
     }
 
-    func testAWideWindowHoldsTheBlockToItsMaxWidthInTheMiddle() {
-        let layout = NewTabLayout(width: 1000, top: 80, composer: CGRect(x: 200, y: 700, width: 600, height: 100))
-        XCTAssertEqual(layout.startsRow.width, M.maxWidth)
-        XCTAssertEqual(layout.startsRow.midX, 500)
-        XCTAssertEqual(layout.target.minX, 200)
-        XCTAssertEqual(layout.target.width, 600)
+    /// Scrolled, a switch to a shorter list keeps it where it was.
+    func testTheContentStaysLongEnoughForWhereItWasScrolledTo() {
+        XCTAssertEqual(layout(finder: true, finderHeight: 100).maxOffset, 0)
+        XCTAssertEqual(layout(finder: true, finderHeight: 100, held: 71).maxOffset, 71)
+        XCTAssertEqual(layout(held: 20).maxOffset, 71)
     }
 
-    func testACardKeepsTwoLinesOfItsDetailWhateverItSays() {
-        let one = NewTabLayout.card(size: CGSize(width: 118, height: M.cardHeight), nameHeight: 18, detailLine: 15, detailFits: 15)
-        let two = NewTabLayout.card(size: CGSize(width: 118, height: M.cardHeight), nameHeight: 18, detailLine: 15, detailFits: 30)
-        XCTAssertEqual(one.icon, two.icon)
-        XCTAssertEqual(one.name, two.name)
-        XCTAssertEqual(one.icon.size, CGSize(width: M.cardIcon, height: M.cardIcon))
-        XCTAssertEqual(one.detail.height, 15)
-        XCTAssertEqual(two.detail.height, 30)
-        XCTAssertLessThanOrEqual(two.detail.maxY, M.cardHeight)
+    /// Go to giving way fades, and takes its room with it.
+    func testGoToGivesWay() {
+        let gone = layout(430, goTo: 0)
+        XCTAssertEqual(gone.placesAlpha, 0)
+        XCTAssertFalse(gone.scrolls)
+        let half = layout(430, goTo: 0.5)
+        XCTAssertEqual(half.placesAlpha, 0.5)
+        XCTAssertEqual(half.contentHeight, 172 + 252 + 8)
+        XCTAssertEqual(half.places, gone.places)
     }
 
-    func testTheRowPutsItsLabelSendAndValueBetween() {
+    /// A narrow window's list is as wide as it is, clear of the safe area's
+    /// sides; a wide one's is held to its widest, in the middle.
+    func testTheListsWidth() {
+        for width in [CGFloat(320), 375, 507] {
+            let layout = NewTabLayout(width: width, top: 80, composer: CGRect(x: 8, y: 900, width: width - 16, height: 100))
+            XCTAssertEqual(layout.starts[0], CGRect(x: 0, y: 4, width: width, height: 56))
+        }
+        let wide = NewTabLayout(width: 1000, top: 80, composer: CGRect(x: 200, y: 700, width: 600, height: 100), finder: true)
+        XCTAssertEqual(wide.starts[0], CGRect(x: 220, y: 4, width: 560, height: 56))
+        XCTAssertEqual(wide.places.minX, 220)
+        XCTAssertEqual(wide.finder(at: 0).minX, 220)
+        XCTAssertEqual(wide.area.width, 1000)
+        XCTAssertEqual(wide.target.minX, 200)
+        XCTAssertEqual(wide.target.width, 600)
+        let sideways = NewTabLayout(width: 600, sides: LayoutInsets(top: 0, left: 59, bottom: 21, right: 59), top: 60, composer: CGRect(x: 67, y: 300, width: 466, height: 60))
+        XCTAssertEqual(sideways.starts[0], CGRect(x: 59, y: 4, width: 482, height: 56))
+    }
+
+    func testARowsParts() {
+        let row = NewTabLayout.row(size: CGSize(width: 402, height: 56), name: 19.2, detail: 15.6, pixel: 0.5)
+        XCTAssertEqual(row.icon, CGRect(x: 16, y: 13, width: 30, height: 30))
+        XCTAssertEqual(row.name, CGRect(x: 60, y: 9, width: 294, height: 20))
+        XCTAssertEqual(row.detail, CGRect(x: 60, y: 30, width: 294, height: 16))
+        XCTAssertEqual(row.accessory, CGRect(x: 366, y: 18, width: 20, height: 20))
+        XCTAssertEqual(row.separator, CGRect(x: 60, y: 55.5, width: 326, height: 0.5))
+    }
+
+    /// At least 56, and as high as larger words need.
+    func testRowsGrowWithTheirWords() {
+        XCTAssertEqual(NewTabLayout.rowHeight(name: 19.2, detail: 15.6), 56)
+        XCTAssertEqual(NewTabLayout.rowHeight(name: 34.3, detail: 27.9), 80)
+        XCTAssertEqual(NewTabLayout.sectionHeight(line: 15.6), 32)
+        XCTAssertEqual(NewTabLayout.sectionHeight(line: 27.9), 44)
+        let tall = NewTabLayout(width: 402, top: 116, composer: composer, rowHeight: 80)
+        XCTAssertEqual(tall.starts[2], CGRect(x: 0, y: 164, width: 402, height: 80))
+        XCTAssertEqual(tall.places, CGRect(x: 0, y: 244, width: 402, height: 720))
+        let row = NewTabLayout.row(size: CGSize(width: 402, height: 80), name: 34.3, detail: 27.9, pixel: 0.5)
+        XCTAssertEqual(row.name.minY, 8)
+        XCTAssertEqual(row.detail.maxY, 72)
+    }
+
+    func testTheTargetRowPutsItsLabelSendAndValueBetween() {
         let parts = NewTabLayout.target(size: CGSize(width: 370, height: 36), label: 20, send: 40)
         XCTAssertEqual(parts.label, CGRect(x: M.targetSide, y: 0, width: 20, height: 36))
         XCTAssertEqual(parts.send, CGRect(x: 370 - M.targetSide - 40, y: 0, width: 40, height: 36))
         XCTAssertEqual(parts.value.minX, parts.label.maxX + M.labelToValue)
         XCTAssertEqual(parts.value.maxX, parts.send.minX - M.valueToSend)
-    }
-
-    // MARK: Go to giving way
-
-    /// Gone, the block is the Starts alone, in the middle of the room as
-    /// the whole block was; the slot lies under them, faded out.
-    func testGoneTheStartsStandWhereTheSlotDid() {
-        let full = NewTabLayout(width: 402, top: 116, composer: composer, row: false)
-        let gone = NewTabLayout(width: 402, top: 116, composer: composer, row: false, goTo: 0)
-        XCTAssertTrue(gone.fits)
-        let room = full.target.minY - 116
-        XCTAssertEqual(gone.startsRow.minY, ((room - M.cardHeight) / 2).rounded(.down))
-        XCTAssertEqual(gone.slot.minY, gone.startsRow.minY + M.slotTop)
-        XCTAssertEqual(gone.slot.size, full.slot.size)
-        XCTAssertEqual(gone.slotAlpha, 0)
-        XCTAssertEqual(gone.slotScale, M.goToLeastScale)
-        XCTAssertEqual(full.slotAlpha, 1)
-        XCTAssertEqual(full.slotScale, 1)
-        // Nothing else moves: the row, the area and the frame.
-        XCTAssertEqual(gone.target, full.target)
-        XCTAssertEqual(gone.area, full.area)
-        XCTAssertEqual(gone.frame, full.frame)
-    }
-
-    /// Keyboard up, there is room for the Starts alone: they stand in its
-    /// middle, and nothing scrolls.
-    func testWithTheKeyboardUpTheStartsAloneFit() {
-        let room = 2 * M.margin + M.cardHeight + 40
-        let full = layout(room: room)
-        let gone = NewTabLayout(width: 402, top: 116, composer: CGRect(x: 8, y: 116 + room + M.targetHeight + M.targetToComposer, width: 386, height: 103), goTo: 0)
-        XCTAssertFalse(full.fits)
-        XCTAssertTrue(gone.fits)
-        XCTAssertFalse(gone.scrolls)
-        XCTAssertEqual(gone.startsRow.minY, ((room - M.cardHeight) / 2).rounded(.down))
-    }
-
-    /// On its way the Starts glide without a jump, down as Go to goes, and
-    /// the slot is gone by the time `goToFadeEnd` of it is left.
-    func testOnItsWayTheStartsGlideWithoutAJump() {
-        for y in stride(from: CGFloat(300), through: 800, by: 50) {
-            let composer = CGRect(x: 8, y: y, width: 386, height: 103)
-            var last: NewTabLayout?
-            for step in stride(from: 1000, through: 0, by: -1) {
-                let goTo = CGFloat(step) / 1000
-                let layout = NewTabLayout(width: 402, top: 116, composer: composer, row: false, goTo: goTo)
-                XCTAssertEqual(layout.slotAlpha, max(0, (goTo - M.goToFadeEnd) / (1 - M.goToFadeEnd)), accuracy: 0.0001)
-                if let last {
-                    let glide = layout.startsRow.minY - last.startsRow.minY
-                    XCTAssertGreaterThanOrEqual(glide, -0.0001, "y \(y) goTo \(goTo)")
-                    XCTAssertLessThanOrEqual(glide, (M.blockHeight - M.cardHeight) / 1000 + 1, "y \(y) goTo \(goTo)")
-                    XCTAssertEqual(layout.area, last.area, "y \(y) goTo \(goTo)")
-                    XCTAssertLessThanOrEqual(layout.slotAlpha, last.slotAlpha)
-                }
-                last = layout
-            }
-        }
     }
 
     /// A critically damped spring: no overshoot, at rest within half a
@@ -253,14 +238,5 @@ final class NewTabLayoutTests: XCTestCase {
         let rest = NewTabMotion.step(value: 0.9999, velocity: 0, target: 1, dt: 1.0 / 120)
         XCTAssertEqual(rest.value, 1)
         XCTAssertEqual(rest.velocity, 0)
-    }
-
-    /// Riding the keyboard, Go to goes as far as the composer has come.
-    func testRiddenFollowsTheComposer() {
-        XCTAssertEqual(NewTabMotion.ridden(from: 760, to: 460, at: 760), 0)
-        XCTAssertEqual(NewTabMotion.ridden(from: 760, to: 460, at: 610), 0.5)
-        XCTAssertEqual(NewTabMotion.ridden(from: 760, to: 460, at: 400), 1)
-        XCTAssertEqual(NewTabMotion.ridden(from: 460, to: 760, at: 535), 0.25)
-        XCTAssertEqual(NewTabMotion.ridden(from: 500, to: 500.5, at: 500), 1)
     }
 }

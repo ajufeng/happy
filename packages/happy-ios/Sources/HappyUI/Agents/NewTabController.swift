@@ -3,9 +3,9 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// What the New Tab page's cards do (`NewTabView`), for new work's screen:
-/// the Start remembered on this device, the channels, DMs and people the
-/// finders offer (the account's own, as home lists them), and where a
+/// What the New Tab page's rows do (`NewTabView`), for new work's screen:
+/// the Start picked, Thread each time the page opens, the channels, DMs and
+/// people the finders offer (the account's own, as home lists them), and where a
 /// channel's or a DM's message goes. Each place it leads replaces the New
 /// Tab page in the stack (`ComposeNavigation.replace`), so Back from there
 /// goes where the page was opened from.
@@ -14,7 +14,7 @@ final class NewTabController {
     let view = NewTabView()
     private let session: Session
     private weak var host: UIViewController?
-    private(set) var start: NewTab.Start
+    private(set) var start: NewTab.Start = .thread
     private var messaging: MessagingLibrary.State
     private var people: [(id: String, name: String)] = []
     private var peopleRead = false
@@ -39,10 +39,8 @@ final class NewTabController {
     init(session: Session, host: UIViewController) {
         self.session = session
         self.host = host
-        start = NewTab.savedStart()
         // As it is known now, so the first frame is the page as it stays.
         messaging = session.engine.messaging.latest
-        view.start = start
         view.onStart = { [weak self] start in self?.pick(start) }
         view.onPlace = { [weak self] place in self?.go(place) }
         view.onQuery = { [weak self] query in
@@ -72,8 +70,7 @@ final class NewTabController {
     private var messages: Bool { messaging.loaded && messaging.available }
 
     private func showAvailable() {
-        // Not read yet, the Start remembered stands: the page opens on it
-        // rather than on Thread and then again on it.
+        // Not read at the moment, the Start picked stands.
         view.startsAvailable = messages ? Set(NewTab.Start.allCases) : messaging.loaded ? [.thread] : [.thread, start]
         var places: Set<NewTabView.Place> = []
         if session.snapshot.references.servesSpaces { places.insert(.spaces) }
@@ -87,8 +84,7 @@ final class NewTabController {
         if kinds.contains("memory") { places.insert(.memory) }
         if kinds.contains("files") { places.insert(.files) }
         view.placesAvailable = places
-        // A Start remembered on a server without messaging is a thread here;
-        // what is remembered stays as it was.
+        // A Start this server no longer has is a thread, until it has it again.
         let shown = view.startsAvailable.contains(start) ? start : .thread
         if view.start != shown {
             view.start = shown
@@ -96,12 +92,11 @@ final class NewTabController {
         }
     }
 
-    /// The Start shown: a remembered one this server lacks is Thread.
+    /// The Start shown: a picked one this server lacks is Thread.
     var shownStart: NewTab.Start { view.start }
 
     private func pick(_ start: NewTab.Start) {
         self.start = start
-        NewTab.saveStart(start)
         query = ""
         view.clearQuery()
         view.start = start

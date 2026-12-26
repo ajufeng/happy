@@ -4,7 +4,7 @@ import XCTest
 /// comes up from a tap, then a finger drags it half way down, back up and
 /// away. `NEWTAB_MOTION` (`TEST_RUNNER_NEWTAB_MOTION`) is `thread` (the
 /// composer), `channel` (the finder) or `scroll` (the composer, then the
-/// cards scrolled from their top to their end and back); unset, it is
+/// list scrolled from their top to their end and back); unset, it is
 /// skipped.
 @MainActor
 final class NewTabMotionUITests: XCTestCase {
@@ -16,14 +16,14 @@ final class NewTabMotionUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 4)
         let size = app.windows.firstMatch.frame.size
         Thread.sleep(forTimeInterval: 1)
-        // Touches of its own, which don't wait for the cards' animations.
+        // Touches of its own, which don't wait for the rows' animations.
         let field = mode == "channel" ? app.descendants(matching: .any)["new-tab-find"].firstMatch.frame : app.textViews.firstMatch.frame
         let tap = Pointer.path(at: CGPoint(x: field.midX, y: field.midY))
         Pointer.lift(tap, at: 0.05)
         try Pointer.synthesize(tap)
         Thread.sleep(forTimeInterval: 2.5)
         if mode == "scroll" {
-            // On the cards, in the area: up to their end, held, and back.
+            // On the list: up to their end, held, and back.
             let x = size.width / 2
             let low = CGPoint(x: x, y: size.height * 0.33), high = CGPoint(x: x, y: size.height * 0.13)
             let path = Pointer.path(at: low)
@@ -46,8 +46,8 @@ final class NewTabMotionUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 2)
             return
         }
-        // At the left edge, beside the cards, just over the composer: the
-        // transcript's.
+        // Under the three Starts, just over the composer: the transcript's
+        // for a thread, whose Go to has gone; the list's for the finder.
         let x: CGFloat = 6
         let start = CGPoint(x: x, y: size.height * 0.42)
         // The finder's keyboard has no suggestions bar: half way down it is higher.

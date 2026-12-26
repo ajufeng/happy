@@ -1181,8 +1181,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             self.view.layoutIfNeeded()
         }
         keyboardHeading(top >= view.bounds.maxY ? .down : .up)
-        keyboardMotionEnds = CACurrentMediaTime() + duration
-        rideGoTo()
         followNewTab()
     }
 
@@ -1243,10 +1241,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // put straight back up (a swipe back let go) has no heading: up is
         // where it is.
         keyboardHeading(change.heading ?? ((ultraKeyboard?.height ?? 0) > 0 ? .up : nil))
-        if change.transition.curve == .keyboardSpring, !change.transition.isImmediate {
-            keyboardMotionEnds = CACurrentMediaTime() + change.transition.duration
-            rideGoTo()
-        }
         followNewTab()
     }
 
@@ -1409,7 +1403,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     private func applyHomeCards() {
         guard let homeCardsView, let newWorkPanel, !newWorkPanelGone else { return }
-        // The New Tab page's cards stand in the panel's place, the server's
+        // The New Tab page's list stands in the panel's place, the server's
         // cards' too; a private task, a thread alone, shows the panel as ever.
         let tab = newTab != nil && !newWorkPanel.isPrivate
         newTab?.view.isHidden = !tab
@@ -1445,47 +1439,19 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         guard let tab = newTab?.view, !tab.isHidden, !newWorkPanelGone else { return false }
         let moving = card.layer.animationKeys()?.isEmpty == false
         let drawn = moving ? card.layer.presentation()?.frame ?? card.frame : card.frame
-        if let ride = goToRide {
-            if moving, tab.isRiding {
-                tab.ride(NewTabMotion.ridden(from: ride.from, to: ride.to, at: drawn.minY))
-            } else {
-                goToRide = nil
-                tab.endRide()
-            }
-        }
-        tab.place(NewTabLayout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: headerFoot, composer: drawn, finding: tab.isFinding, row: tab.showsRow, goTo: tab.goToShown))
+        tab.place(NewTabLayout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: headerFoot, composer: drawn, rowHeight: tab.rowHeight,
+                               finder: tab.showsFinder, finderHeight: tab.finderHeight, goTo: tab.goToShown, held: tab.held))
         return moving
     }
 
     /// The composer is written in, or no longer: Go to gives way to it, or
-    /// comes back, riding the keyboard's motion where the keyboard comes or
-    /// goes with it (`rideGoTo`), else on its own spring.
+    /// comes back, on its own spring.
     private func showWriting() {
         guard let tab = newTab?.view, !newWorkPanelGone else { return }
         let writing = card.isTextFocused || !composerIsEmpty
         guard tab.writing != writing else { return }
         tab.writing = writing
-        // The keyboard's notification came first: its motion is on the card.
-        if CACurrentMediaTime() < keyboardMotionEnds { rideGoTo() }
         if !newTabHeld { followNewTab() }
-    }
-
-    /// When the keyboard's last motion on the card ends.
-    private var keyboardMotionEnds: CFTimeInterval = 0
-
-    /// The composer's move Go to rides: its top from where it is drawn to
-    /// where it is laid out.
-    private var goToRide: (from: CGFloat, to: CGFloat)?
-
-    /// The composer has just been given the keyboard's motion: Go to, on
-    /// its way, rides it from here, so the Starts glide one way only. The
-    /// keyboard's alone: the card reshaping on focus is too short a move.
-    private func rideGoTo() {
-        guard let tab = newTab?.view, tab.goToMoving, card.layer.animationKeys()?.isEmpty == false else { return }
-        let from = card.layer.presentation()?.frame.minY ?? card.frame.minY
-        guard abs(card.frame.minY - from) >= 1 else { return }
-        goToRide = (from, card.frame.minY)
-        tab.beginRide()
     }
 
     /// The header's foot in this view, its floating buttons (Back,
@@ -1536,16 +1502,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         tab.hasPictures = { [weak self] in self?.pictures.images.isEmpty == false }
         tab.clearComposer = { [weak self] in self?.card.setText("", selection: NSRange(location: 0, length: 0)) }
         // Private is a thread's: it shows while Thread is picked. Nothing
-        // else moves, and nothing animates; the cards' scroll view runs on
-        // over the row's room only while no row shows.
+        // else moves, and nothing animates; the list runs on over the "In:"
+        // row's room only while no row shows.
         tab.onStart = { [weak self] _ in
             self?.showHeader(animated: false)
             _ = self?.placeNewTab()
         }
-        tab.view.onFinding = { [weak self, weak tab] in
-            tab?.view.findingChanged()
-            self?.view.setNeedsLayout()
-        }
+        tab.view.onChange = { [weak self] in _ = self?.placeNewTab() }
         view.addSubview(tab.view)
         applyHomeCards()
         showWriting()

@@ -10,15 +10,6 @@ final class NewTabTests: XCTestCase {
         return .init(channel: channel, membership: .init(notify: .all), read: .init(readSeq: 0, lastSeq: 0))
     }
 
-    func testTheStartIsThreadUntilOneIsSaved() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "NewTabTests-\(UUID())"))
-        XCTAssertEqual(NewTab.savedStart(in: defaults), .thread)
-        NewTab.saveStart(.dm, in: defaults)
-        XCTAssertEqual(NewTab.savedStart(in: defaults), .dm)
-        defaults.set("bogus", forKey: NewTab.startKey)
-        XCTAssertEqual(NewTab.savedStart(in: defaults), .thread)
-    }
-
     func testTheChannelFinderOffersNewThenRecentChannelsNewestFirst() {
         let channels = [joined("a", .channel, name: "general", at: 1), joined("b", .channel, name: "design", at: 5), joined("d", .dm, people: ["me", "o"], at: 9)]
         XCTAssertEqual(NewTab.channelItems(query: "", channels: channels), [

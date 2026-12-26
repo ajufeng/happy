@@ -3,42 +3,45 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// The New Tab page's cards over new work's composer (`NewTabLayout`), in
-/// the kind's picture and note's place: Thread, Channel and DM, one picked,
-/// over a slot of one size whichever it is: Thread's six "Go to" cards in
-/// two rows, or the
-/// finder of a channel or of the people to message, whose list scrolls
-/// inside it. Over the composer, the "In:" or "To:" row of what a channel
-/// or DM message goes to; its room is kept for a thread too, so a switch
-/// moves nothing, and nothing animates.
+/// The New Tab page over new work's composer (`NewTabLayout`), in the kind's
+/// picture and note's place: one plain list. Thread, Channel and DM, one
+/// picked and checked, then Thread's "Go to" places, or the finder of a
+/// channel or of the people to message. Over the composer, the "In:" or
+/// "To:" row of what a channel or DM message goes to. A switch moves none
+/// of the three, and nothing animates.
 ///
-/// A card is its animation over its name and what it does, three across,
-/// each as tall as two lines of that, whatever it says. Each animation
-/// plays once as the page appears and again when its card is tapped; at
-/// rest, and only, with Reduce Motion, it is its last frame.
+/// A row is its animation, its name and one line of what it does. Each
+/// animation plays once as the page appears and again when its row is
+/// tapped; at rest, and only, with Reduce Motion, it is its last frame.
 ///
-/// It spans the screen's width from the header's foot to the row's foot,
-/// and is placed again on every frame the composer moves (`follow`), from
-/// where the composer is drawn: the row stays on the composer, and the
-/// cards are the content of one plain scroll view between the header and
-/// the row (`NewTabLayout`). With room for them all nothing scrolls, and
-/// only the cards, the slot and the row take touches: a drag anywhere
-/// else is the transcript's. Short of room it all scrolls together, from
-/// the top. A switch of Start puts it back at its top.
+/// It spans the screen's width from the header's foot to the composer, and
+/// is placed again on every frame the composer moves (`follow`), from where
+/// the composer is drawn. The list is the content of one scroll view
+/// (`area`). The finder's rows are a table that never scrolls itself: it is
+/// placed, and given its offset, from the list's (`placeFinder`), so only
+/// the rows that show are made. Where nothing scrolls, only the rows take
+/// touches: a drag anywhere else is the transcript's.
 ///
 /// While the composer is written in, Thread's Go to gives way
-/// (`showsGoTo`): the slot fades and sinks behind the composer as the
-/// Starts glide down onto it, on a spring stepped on the same frames.
+/// (`showsGoTo`): it fades, on a spring stepped on the same frames. The
+/// three Starts stay where they are.
 final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITableViewDelegate, UIScrollViewDelegate {
     enum Place: CaseIterable {
         case spaces, plugins, automations, widgets, artifacts, activity, handbook, memory, files
     }
 
-    /// The Start picked: the slot and the row follow it.
+    /// The Start picked: the list under it and the target row follow it.
     var start: NewTab.Start = .thread {
         didSet {
-            if start != oldValue { showStart() }
+            guard start != oldValue else { return }
+            // Where it was scrolled to stays, however short the new list.
+            followsFinder = followsFinder && showsFinder
+            held = followsFinder ? 0 : max(0, area.contentOffset.y)
+            if !showsFinder { field.resignFirstResponder() }
+            showStart()
             showGoTo()
+            // A switch is at once; only writing fades Go to.
+            (goToShown, goToVelocity) = (goToTarget, 0)
         }
     }
     /// The Starts this server has: one it hasn't is dimmed and can't be picked.
@@ -50,7 +53,10 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
     }
     /// The finder's rows, for the Start picked.
     var items: [NewTab.Item] = [] {
-        didSet { if items != oldValue { list.reloadData() } }
+        didSet {
+            guard items != oldValue else { return }
+            measure()
+        }
     }
     /// What the row says a message goes to; nil for nothing picked yet.
     var target: NewTab.Target? {
@@ -66,15 +72,19 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
     var onQuery: ((String) -> Void)?
     var onPick: ((NewTab.Item) -> Void)?
     var onSend: (() -> Void)?
-    /// The finder's field took or gave up the keyboard.
-    var onFinding: (() -> Void)?
+    /// What the layout reads of this view changed: it is to be placed again.
+    var onChange: (() -> Void)?
 
     /// The composer is written in: focused, or holding words or pictures.
     /// Thread's Go to gives way to it; a Channel's or DM's finder stays.
     /// A change glides on `NewTabMotion`'s spring, from wherever it is,
     /// once the host follows the page (`follow`).
     var writing = false {
-        didSet { showGoTo() }
+        didSet {
+            // The Starts are at the top while it is.
+            if writing { held = 0 }
+            showGoTo()
+        }
     }
     /// Go to shows, or is coming back.
     private var showsGoTo: Bool { start != .thread || !writing }
@@ -86,55 +96,40 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
     var goToMoving: Bool { goToShown != goToTarget || goToVelocity != 0 }
     /// The frame the spring was last stepped to.
     private var goToStepped: CFTimeInterval?
-    /// Where Go to was when it began riding the keyboard's motion.
-    private var rideStart: CGFloat?
-
-    /// Go to rides the composer's motion from here (`ride`), not the spring.
-    func beginRide() {
-        rideStart = goToShown
-        goToVelocity = 0
-    }
-
-    /// The composer has come `progress` of its way.
-    func ride(_ progress: CGFloat) {
-        guard let rideStart else { return }
-        goToShown = rideStart + (goToTarget - rideStart) * progress
-    }
-
-    /// The motion is over: what is left of the way, if anything, is the spring's.
-    func endRide() {
-        rideStart = nil
-    }
-
-    var isRiding: Bool { rideStart != nil }
 
     private func showGoTo() {
-        let target: CGFloat = showsGoTo ? 1 : 0
-        // Turned back mid-ride: the rest of the way back is the spring's.
-        if target != goToTarget { rideStart = nil }
-        goToTarget = target
+        goToTarget = showsGoTo ? 1 : 0
         // Not on screen yet (a prefilled ask): as it will stand, at once.
         if window == nil { (goToShown, goToVelocity) = (goToTarget, 0) }
-        for card in goTo { card.accessibilityElementsHidden = !showsGoTo }
+        for row in goTo { row.accessibilityElementsHidden = !showsGoTo }
     }
 
-    /// The finder is being typed into.
-    var isFinding: Bool { start != .thread && field.isFirstResponder }
-    /// The "In:" or "To:" row shows: Channel and DM.
-    var showsRow: Bool { start != .thread }
+    /// The finder and its "In:" or "To:" row show: Channel and DM.
+    var showsFinder: Bool { start != .thread }
+    /// Every row's height, and the finder's rows' in all, at the person's
+    /// text size: kept, as they are read on every frame.
+    private(set) var rowHeight = NewTabLayout.Metrics.leastRow
+    private(set) var finderHeight: CGFloat = 0
+    private var sectionHeight = NewTabLayout.Metrics.leastSection
+    private var textScale: TextScale { TextEnvironment(traitCollection).scale }
+    /// Where the list was scrolled to when a switch gave it a shorter one:
+    /// the content stays long enough for it, until it is scrolled back.
+    private(set) var held: CGFloat = 0
 
-    /// The scroll view, the Starts' row in it over the slot.
+    /// The list's scroll view.
     private let area = NewTabArea()
-    private let startsRow = UIView()
-    /// The finder took the keyboard: the area rests at its end, the
-    /// finder's field showing, until a finger scrolls it.
+    /// The finder took the keyboard: the list is scrolled as far as it needs
+    /// to show (`NewTabLayout.reveal`), until a finger scrolls it.
     private var followsFinder = false
-    private let starts = NewTab.Start.allCases.map { NewTabCard(name: NewTabView.name($0), detail: NewTabView.detail($0), scene: NewTabView.scene($0)) }
-    private let slot = UIView()
-    private let goTo = Place.allCases.map { NewTabCard(name: Strings.NewTab.goTo(NewTabView.name($0)), detail: NewTabView.detail($0), scene: NewTabView.scene($0)) }
+    private let starts = NewTab.Start.allCases.map { NewTabRow(name: NewTabView.name($0), detail: NewTabView.detail($0), scene: NewTabView.scene($0), accessory: .check) }
+    private let places = UIView()
+    private let goTo = Place.allCases.map { NewTabRow(name: NewTabView.name($0), detail: NewTabView.detail($0), scene: NewTabView.scene($0), accessory: .chevron) }
     private let finder = UIView()
     let field = UISearchTextField()
     private let list = UITableView(frame: .zero, style: .plain)
+    /// The layout last placed.
+    private var layout: NewTabLayout?
+    private var placing = false
     private let row = UIView()
     private let rowLabel = UILabel()
     private let rowValue = UILabel()
@@ -143,52 +138,54 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
     override init(frame: CGRect) {
         super.init(frame: frame)
         accessibilityIdentifier = "new-tab"
-        for (card, start) in zip(starts, NewTab.Start.allCases) {
-            card.accessibilityIdentifier = "new-tab-\(start.rawValue)"
-            card.addAction(UIAction { [weak self, card] _ in
-                card.play()
+        for (option, start) in zip(starts, NewTab.Start.allCases) {
+            option.accessibilityIdentifier = "new-tab-\(start.rawValue)"
+            option.addAction(UIAction { [weak self, option] _ in
+                option.play()
                 self?.picked(start)
             }, for: .touchUpInside)
-            startsRow.addSubview(card)
+            area.addSubview(option)
         }
-        for (card, place) in zip(goTo, Place.allCases) {
-            card.accessibilityIdentifier = "new-tab-go-\(place)"
-            card.addAction(UIAction { [weak self, card] _ in
-                card.play()
+        for (option, place) in zip(goTo, Place.allCases) {
+            option.accessibilityIdentifier = "new-tab-go-\(place)"
+            option.addAction(UIAction { [weak self, option] _ in
+                option.play()
                 self?.onPlace?(place)
             }, for: .touchUpInside)
-            slot.addSubview(card)
+            places.addSubview(option)
         }
-        HomeCardView.styleSurface(finder)
-        finder.layer.cornerRadius = NewTabLayout.Metrics.radius
-        finder.clipsToBounds = true
+        goTo.last?.showsSeparator = false
         field.font = Fonts.ui(.regular, size: 15)
         field.returnKeyType = .done
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
         field.delegate = self
         field.accessibilityIdentifier = "new-tab-find"
+        // Typing into the finder keeps it on screen with the keyboard up,
+        // from its first row.
+        field.addAction(UIAction { [weak self] _ in self?.showFinder() }, for: [.editingDidBegin, .editingChanged])
         field.addAction(UIAction { [weak self] _ in self?.onQuery?(self?.field.text ?? "") }, for: .editingChanged)
-        // Typing into the finder keeps it on screen with the keyboard up.
-        field.addAction(UIAction { [weak self] _ in self?.onFinding?() }, for: [.editingDidBegin, .editingDidEnd])
         list.dataSource = self
         list.delegate = self
         list.backgroundColor = .clear
-        list.separatorStyle = .none
-        list.keyboardDismissMode = .none
-        list.showsVerticalScrollIndicator = true
+        list.separatorColor = UIColor(Palette.itemDivider)
+        list.separatorInsetReference = .fromCellEdges
+        list.tableFooterView = UIView()
+        list.contentInsetAdjustmentBehavior = .never
+        // Its offset is the area's to give (`placeFinder`).
+        list.isScrollEnabled = false
+        list.scrollsToTop = false
         list.accessibilityIdentifier = "new-tab-list"
         list.register(UITableViewCell.self, forCellReuseIdentifier: "item")
         finder.addSubview(field)
         finder.addSubview(list)
-        slot.addSubview(finder)
         area.delegate = self
         area.showsHorizontalScrollIndicator = false
         area.contentInsetAdjustmentBehavior = .never
         area.scrollsToTop = false
         area.accessibilityIdentifier = "new-tab-area"
-        area.addSubview(startsRow)
-        area.addSubview(slot)
+        area.addSubview(places)
+        area.addSubview(finder)
         rowLabel.font = Fonts.ui(.regular, size: 15)
         rowLabel.textColor = UIColor(Palette.textSecondary)
         rowValue.font = Fonts.ui(.semiBold, size: 15)
@@ -204,13 +201,17 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         for view in [rowLabel, rowValue, sendButton] { row.addSubview(view) }
         addSubview(area)
         addSubview(row)
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
+            self.measure()
+        }
+        measure()
         showStart()
         showPlaces()
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    /// Every card's animated emoji, read ahead at launch (`AnimatedSceneView.preloadNewWork`).
+    /// Every row's animated emoji, read ahead at launch (`AnimatedSceneView.preloadNewWork`).
     nonisolated static var scenes: [StateScene] {
         NewTab.Start.allCases.map(scene) + Place.allCases.map(scene)
     }
@@ -288,35 +289,29 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         onStart?(start)
     }
 
-    /// The cards lit for the Start, and its slot and row; at once, never
-    /// animated, and laid out where they were.
+    /// The Start checked, and what is under the three and over the composer
+    /// for it; at once, never animated, the three where they were.
     private func showStart() {
         UIView.performWithoutAnimation {
-            for (card, start) in zip(starts, NewTab.Start.allCases) {
-                card.isSelected = start == self.start
-                card.isEnabled = startsAvailable.contains(start)
-                card.accessibilityHint = card.isEnabled ? nil : Strings.NewTab.notAvailable
+            for (option, start) in zip(starts, NewTab.Start.allCases) {
+                option.isSelected = start == self.start
+                option.isEnabled = startsAvailable.contains(start)
+                option.accessibilityHint = option.isEnabled ? nil : Strings.NewTab.notAvailable
             }
-            let finds = start != .thread
-            for card in goTo { card.isHidden = finds }
-            finder.isHidden = !finds
-            row.isHidden = !finds
+            places.isHidden = showsFinder
+            finder.isHidden = !showsFinder
+            row.isHidden = !showsFinder
             rowLabel.text = start == .dm ? Strings.NewTab.toLabel : Strings.NewTab.inLabel
             let placeholder = start == .dm ? Strings.NewTab.findPerson : Strings.NewTab.findChannel
             field.attributedPlaceholder = NSAttributedString(string: placeholder, attributes: [.foregroundColor: UIColor(Palette.inputPlaceholder)])
             showTarget()
-            // Back at the area's top, at once.
-            followsFinder = false
-            area.contentOffset = .zero
-            setNeedsLayout()
-            layoutIfNeeded()
         }
     }
 
     private func showPlaces() {
-        for (card, place) in zip(goTo, Place.allCases) {
-            card.isEnabled = placesAvailable.contains(place)
-            card.accessibilityHint = card.isEnabled ? nil : Strings.NewTab.notAvailable
+        for (option, place) in zip(goTo, Place.allCases) {
+            option.isEnabled = placesAvailable.contains(place)
+            option.accessibilityHint = option.isEnabled ? nil : Strings.NewTab.notAvailable
         }
     }
 
@@ -352,30 +347,26 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
     }
 
     private func apply(_ layout: NewTabLayout) {
+        placing = true
+        defer { placing = false }
+        self.layout = layout
         if frame != layout.frame { frame = layout.frame }
         if area.frame != layout.areaInFrame { area.frame = layout.areaInFrame }
         let content = CGSize(width: layout.area.width, height: layout.contentHeight)
         if area.contentSize != content { area.contentSize = content }
         area.isScrollEnabled = layout.scrolls
-        // Held in the content as the room changes; at its end while the
-        // finder has the keyboard.
-        let offset = followsFinder ? layout.maxOffset : min(layout.maxOffset, max(0, area.contentOffset.y))
+        // Held in the content as the room changes; as far as the finder
+        // needs while it is typed into.
+        let offset = followsFinder ? layout.reveal : min(layout.maxOffset, max(0, area.contentOffset.y))
         if !area.isDragging, !area.isDecelerating, area.contentOffset.y != offset { area.contentOffset = CGPoint(x: 0, y: offset) }
-        if startsRow.frame != layout.startsRow { startsRow.frame = layout.startsRow }
-        // By its centre, under the scale Go to gives way with.
-        let slotBounds = CGRect(origin: .zero, size: layout.slot.size)
-        if slot.bounds != slotBounds { slot.bounds = slotBounds }
-        let slotCenter = CGPoint(x: layout.slot.midX, y: layout.slot.midY)
-        if slot.center != slotCenter { slot.center = slotCenter }
-        let slotTransform = CGAffineTransform(scaleX: layout.slotScale, y: layout.slotScale)
-        if slot.transform != slotTransform { slot.transform = slotTransform }
-        if slot.alpha != layout.slotAlpha { slot.alpha = layout.slotAlpha }
-        slot.isUserInteractionEnabled = showsGoTo
-        for (card, frame) in zip(starts, layout.starts) where card.frame != frame { card.frame = frame }
-        for (card, frame) in zip(goTo, layout.goTo) where card.frame != frame { card.frame = frame }
-        finder.frame = CGRect(origin: .zero, size: layout.slot.size)
-        field.frame = layout.field
-        list.frame = layout.list
+        for (option, frame) in zip(starts, layout.starts) where option.frame != frame { option.frame = frame }
+        if places.frame != layout.places { places.frame = layout.places }
+        for (option, frame) in zip(goTo, layout.placeRows) where option.frame != frame { option.frame = frame }
+        if places.alpha != layout.placesAlpha { places.alpha = layout.placesAlpha }
+        places.isUserInteractionEnabled = showsGoTo
+        if field.frame != layout.field { field.frame = layout.field }
+        if list.frame != layout.rows { list.frame = layout.rows }
+        placeFinder()
         row.frame = layout.targetInFrame
         let size = layout.target.size
         let parts = NewTabLayout.target(size: size, label: ceil(rowLabel.sizeThatFits(size).width), send: ceil(sendButton.sizeThatFits(size).width))
@@ -384,13 +375,33 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         sendButton.frame = parts.send
     }
 
-    /// The finder took or gave up the keyboard.
-    func findingChanged() {
-        followsFinder = isFinding
+    /// The finder and its rows, for where the list is scrolled to.
+    private func placeFinder() {
+        guard let layout, showsFinder else { return }
+        let frame = layout.finder(at: area.contentOffset.y)
+        if finder.frame != frame { finder.frame = frame }
+        let offset = CGPoint(x: 0, y: layout.rowsOffset(at: area.contentOffset.y))
+        if list.contentOffset != offset { list.contentOffset = offset }
+    }
+
+    /// The finder is typed into: scrolled to show, from its first row.
+    private func showFinder() {
+        followsFinder = true
+        onChange?()
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         if scrollView === area { followsFinder = false }
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard scrollView === area, !placing else { return }
+        UIView.performWithoutAnimation { placeFinder() }
+        let offset = max(0, area.contentOffset.y)
+        if offset < held {
+            held = offset
+            onChange?()
+        }
     }
 
     // MARK: Frames
@@ -423,8 +434,8 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
     /// Go to's spring, stepped to the frame about to be drawn; the first
     /// frame of a motion only marks its start.
     private func stepGoTo(to time: CFTimeInterval) {
-        defer { goToStepped = goToMoving && rideStart == nil ? time : nil }
-        guard goToMoving, rideStart == nil else { return }
+        defer { goToStepped = goToMoving ? time : nil }
+        guard goToMoving else { return }
         guard window != nil, !UIAccessibility.isReduceMotionEnabled else {
             (goToShown, goToVelocity) = (goToTarget, 0)
             return
@@ -441,11 +452,11 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         super.removeFromSuperview()
     }
 
-    /// Only the cards, the slot and the row take touches, and the area
-    /// where it scrolls.
+    /// Only the rows and the finder's field take touches, and the area where
+    /// it scrolls.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
-        if hit === area || hit === startsRow || hit === slot { return area.isScrollEnabled ? area : nil }
+        if hit === area || hit === places || hit === finder || hit === list { return area.isScrollEnabled ? area : nil }
         return hit === self ? nil : hit
     }
 
@@ -459,30 +470,55 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { items.count }
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        if case .section = items[indexPath.row] { return NewTabLayout.Metrics.sectionHeight }
-        return NewTabLayout.Metrics.itemHeight
+        height(of: items[indexPath.row])
+    }
+
+    private func height(of item: NewTab.Item) -> CGFloat {
+        if case .section = item { return sectionHeight }
+        return rowHeight
+    }
+
+    /// The rows, or the size of their words, changed.
+    private func measure() {
+        rowHeight = NewTabRow.height(at: textScale)
+        sectionHeight = NewTabLayout.sectionHeight(line: NewTabRow.sectionFont(at: textScale).lineHeight)
+        finderHeight = items.reduce(0) { $0 + height(of: $1) }
+        list.reloadData()
+        onChange?()
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "item", for: indexPath)
         cell.backgroundColor = .clear
+        if cell.selectedBackgroundView == nil {
+            cell.selectedBackgroundView = UIView()
+            cell.selectedBackgroundView?.backgroundColor = UIColor(Palette.surfacePressedOverlay)
+        }
         var content = UIListContentConfiguration.cell()
-        content.textProperties.font = Fonts.ui(.regular, size: 15)
+        typealias M = NewTabLayout.Metrics
+        content.textProperties.font = NewTabRow.nameFont(at: textScale)
         content.textProperties.color = UIColor(Palette.text)
+        content.textProperties.numberOfLines = 1
         content.imageProperties.tintColor = UIColor(Palette.textSecondary)
-        content.imageProperties.maximumSize = CGSize(width: 18, height: 18)
-        content.imageToTextPadding = 10
-        content.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14)
+        content.imageProperties.maximumSize = CGSize(width: M.glyph, height: M.glyph)
+        // Where the rows over them have their pictures and words.
+        content.imageProperties.reservedLayoutSize = CGSize(width: M.icon, height: M.icon)
+        content.imageToTextPadding = M.iconToText
+        content.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: M.side, bottom: 0, trailing: M.side)
+        cell.separatorInset = UIEdgeInsets(top: 0, left: M.textX, bottom: 0, right: M.side)
+        cell.preservesSuperviewLayoutMargins = false
         cell.selectionStyle = .default
         cell.accessibilityTraits = .button
         switch items[indexPath.row] {
         case .new:
             content.text = start == .dm ? Strings.NewTab.newGroupDM : Strings.NewTab.newChannel
             content.textProperties.color = UIColor(Palette.textLink)
+            content.image = Glyphs.image("add", size: M.glyph)
             cell.accessibilityIdentifier = "new-tab-item-new"
         case .section(let section):
             content.text = section == .recent ? Strings.NewTab.recent : Strings.NewTab.people
-            content.textProperties.font = Fonts.ui(.semiBold, size: 13)
+            content.textProperties.font = NewTabRow.sectionFont(at: textScale)
+            cell.separatorInset = UIEdgeInsets(top: 0, left: tableView.bounds.width, bottom: 0, right: 0)
             content.textProperties.color = UIColor(Palette.textSecondary)
             cell.selectionStyle = .none
             cell.accessibilityTraits = .header
@@ -490,24 +526,24 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         case .create(let name):
             content.text = Strings.NewTab.createChannel(name)
             content.textProperties.color = UIColor(Palette.textLink)
-            content.image = Glyphs.image("add", size: 18)
+            content.image = Glyphs.image("add", size: M.glyph)
             cell.accessibilityIdentifier = "new-tab-item-create"
         case .target(let target):
             switch target {
             case .channel(let id, let name):
                 content.text = name
-                content.image = Glyphs.image("hash", size: 18)
+                content.image = Glyphs.image("hash", size: M.glyph)
                 cell.accessibilityIdentifier = "new-tab-item-\(id)"
             case .newChannel(let name):
                 content.text = name
-                content.image = Glyphs.image("hash", size: 18)
+                content.image = Glyphs.image("hash", size: M.glyph)
             case .dm(let id, let title):
                 content.text = title
-                content.image = Glyphs.image("chatbubbles-outline", size: 18)
+                content.image = Glyphs.image("chatbubbles-outline", size: M.glyph)
                 cell.accessibilityIdentifier = "new-tab-item-\(id)"
             case .people(let ids, let title):
                 content.text = title
-                content.image = Glyphs.image("person-outline", size: 18)
+                content.image = Glyphs.image("person-outline", size: M.glyph)
                 cell.accessibilityIdentifier = "new-tab-item-person-\(ids.joined(separator: ","))"
             }
         }
@@ -534,45 +570,51 @@ private final class FrameTarget: NSObject {
     @objc func tick(_ link: CADisplayLink) { view?.tick(link.targetTimestamp) }
 }
 
-/// A New Tab card: its animated emoji over its name and what it does,
-/// lit while picked. The emoji (`AnimatedSceneView`, pre-rendered from its
-/// Lottie) plays once as the page
-/// appears and again on a tap, holding its still frame otherwise and,
-/// with Reduce Motion, only that; it draws in its own fixed square, so
-/// nothing about the card moves while it plays. Full colour, untinted.
-/// The cards' scroll view: a finger that starts on a card and moves
-/// scrolls, however slowly, instead of holding the card pressed.
+/// The list's scroll view: a finger that starts on a row and moves
+/// scrolls, however slowly, instead of holding the row pressed.
 final class NewTabArea: UIScrollView {
     override func touchesShouldCancel(in view: UIView) -> Bool { true }
 }
 
-final class NewTabCard: UIControl {
+/// A row of the New Tab page: its animated emoji, its name over one line of
+/// what it does, and a checkmark while it is picked, or a chevron where it
+/// leads somewhere. The emoji (`AnimatedSceneView`, pre-rendered from its
+/// Lottie) plays once as the page appears and again on a tap, holding its
+/// still frame otherwise and, with Reduce Motion, only that; it draws in
+/// its own fixed square, so nothing about the row moves while it plays.
+/// Full colour, untinted.
+final class NewTabRow: UIControl {
+    enum Accessory { case check, chevron }
+
     private let icon: AnimatedSceneView
-    /// Holds the emoji out of touches and VoiceOver: both are the card's.
+    /// Holds the emoji out of touches and VoiceOver: both are the row's.
     private let iconBox = UIView()
     private let name = UILabel()
     private let detail = UILabel()
+    private let accessory: UIImageView
+    private let separator = UIView()
+    private let kind: Accessory
+    var showsSeparator = true { didSet { separator.isHidden = !showsSeparator } }
 
-    init(name text: String, detail words: String, scene: StateScene) {
-        icon = AnimatedSceneView(scene: scene, size: NewTabLayout.Metrics.cardIcon, play: .onAppear, replayLabel: text, immediate: true)
+    init(name text: String, detail words: String, scene: StateScene, accessory kind: Accessory) {
+        self.kind = kind
+        icon = AnimatedSceneView(scene: scene, size: NewTabLayout.Metrics.icon, play: .onAppear, replayLabel: text, immediate: true)
+        let glyph = kind == .check ? Glyphs.image("checkmark", size: NewTabLayout.Metrics.accessory) : Glyphs.image("chevron-right", size: NewTabLayout.Metrics.chevron)
+        accessory = UIImageView(image: glyph.withRenderingMode(.alwaysTemplate))
         super.init(frame: .zero)
-        HomeCardView.styleSurface(self)
-        layer.cornerRadius = NewTabLayout.Metrics.radius
         iconBox.isUserInteractionEnabled = false
         iconBox.accessibilityElementsHidden = true
         iconBox.addSubview(icon)
         name.text = text
-        name.font = Self.nameFont
         name.textColor = UIColor(Palette.text)
-        name.textAlignment = .center
         name.lineBreakMode = .byTruncatingTail
         detail.text = words
-        detail.font = Self.detailFont
         detail.textColor = UIColor(Palette.textSecondary)
-        detail.textAlignment = .center
-        detail.numberOfLines = NewTabLayout.Metrics.detailLines
         detail.lineBreakMode = .byTruncatingTail
-        for view in [iconBox, name, detail] {
+        accessory.contentMode = .center
+        accessory.tintColor = UIColor(kind == .check ? Palette.text : Palette.groupedChevron)
+        separator.backgroundColor = UIColor(Palette.itemDivider)
+        for view in [iconBox, name, detail, accessory, separator] {
             view.isUserInteractionEnabled = false
             addSubview(view)
         }
@@ -580,14 +622,19 @@ final class NewTabCard: UIControl {
         accessibilityLabel = text
         accessibilityValue = words
         accessibilityTraits = .button
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.showState() }
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in self.setNeedsLayout() }
         showState()
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    private static let nameFont = Fonts.ui(.semiBold, size: 14)
-    private static let detailFont = Fonts.ui(.regular, size: 12)
+    static func nameFont(at scale: TextScale) -> UIFont { Fonts.ui(.medium, size: 16 * scale.multiplier) }
+    static func detailFont(at scale: TextScale) -> UIFont { Fonts.ui(.regular, size: 13 * scale.multiplier) }
+    static func sectionFont(at scale: TextScale) -> UIFont { Fonts.ui(.semiBold, size: 13 * scale.multiplier) }
+
+    static func height(at scale: TextScale) -> CGFloat {
+        NewTabLayout.rowHeight(name: nameFont(at: scale).lineHeight, detail: detailFont(at: scale).lineHeight)
+    }
 
     /// Once more, from its start; nothing with Reduce Motion.
     func play() {
@@ -611,23 +658,23 @@ final class NewTabCard: UIControl {
     override var isHighlighted: Bool { didSet { showState() } }
 
     private func showState() {
-        let traits = traitCollection
-        layer.borderWidth = isSelected ? 2 : 1
-        layer.borderColor = UIColor(isSelected ? Palette.text : Palette.itemDivider).resolvedColor(with: traits).cgColor
-        backgroundColor = UIColor(isHighlighted ? Palette.surfacePressedOverlay : isSelected ? Palette.surfaceHighest : Palette.surfaceHigh)
+        backgroundColor = isHighlighted ? UIColor(Palette.surfacePressedOverlay) : .clear
+        accessory.isHidden = kind == .check && !isSelected
         alpha = isEnabled ? 1 : 0.4
         accessibilityTraits = isSelected ? [.button, .selected] : isEnabled ? .button : [.button, .notEnabled]
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let width = max(0, bounds.width - 2 * NewTabLayout.Metrics.nameInset)
-        let fits = detail.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        let frames = NewTabLayout.card(size: bounds.size, nameHeight: ceil(Self.nameFont.lineHeight), detailLine: ceil(Self.detailFont.lineHeight), detailFits: fits)
+        let text = TextEnvironment(traitCollection)
+        (name.font, detail.font) = (Self.nameFont(at: text.scale), Self.detailFont(at: text.scale))
+        let frames = NewTabLayout.row(size: bounds.size, name: name.font.lineHeight, detail: detail.font.lineHeight, pixel: 1 / text.displayScale)
         iconBox.frame = frames.icon
         icon.frame = iconBox.bounds
         name.frame = frames.name
         detail.frame = frames.detail
+        accessory.frame = frames.accessory
+        separator.frame = frames.separator
     }
 }
 #endif

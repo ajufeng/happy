@@ -32,7 +32,7 @@ final class NewTabMatrixUITests: XCTestCase {
         XCUIDevice.shared.orientation = device
         Thread.sleep(forTimeInterval: 1.5)
 
-        // Keyboard down: each Start, then the block scrolled to its end and back.
+        // Keyboard down: each Start, then the list scrolled to its end and back.
         let downStarts = startFrames()
         check("down-thread", kind: .thread)
         let threadAt = startFrames()
@@ -89,6 +89,7 @@ final class NewTabMatrixUITests: XCTestCase {
     }
 
     private enum Kind { case thread, finder, finding }
+    private static let places = ["spaces", "plugins", "automations", "widgets", "artifacts", "activity", "handbook", "memory", "files"].map { "new-tab-go-" + $0 }
 
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
 
@@ -120,7 +121,7 @@ final class NewTabMatrixUITests: XCTestCase {
         let area = frame("new-tab-area")
         let window = app.windows.firstMatch.frame
         let ids = ["new-tab-thread", "new-tab-channel", "new-tab-dm"]
-            + (kind == .thread ? ["new-tab-go-spaces", "new-tab-go-plugins", "new-tab-go-automations", "new-tab-go-widgets", "new-tab-go-artifacts", "new-tab-go-activity"] : ["new-tab-find"])
+            + (kind == .thread ? Self.places : ["new-tab-find"])
         let parts = ids.map { ($0, frame($0)) }
         // What shows of each: its frame in the scroll view.
         let shown = parts.map { ($0.0, $0.1.intersection(area)) }.filter { !$0.1.isNull && !$0.1.isEmpty && $0.1.width > 1 && $0.1.height > 1 }
@@ -133,38 +134,34 @@ final class NewTabMatrixUITests: XCTestCase {
         if kind != .thread, target.exists, !target.frame.isEmpty { floor = min(floor, target.frame.minY) }
         record("\(step) row-and-composer-clear", area.maxY <= floor + 0.5, "area.maxY \(area.maxY) floor \(floor)")
         record("\(step) area-not-empty", area.height >= 1, "area \(area.integral)")
+        // From the top, full width rows of one height, none over another.
+        let rows = parts.filter { $0.0 != "new-tab-find" && !$0.1.isNull && !$0.1.isEmpty }.map(\.1)
+        let stacked = zip(rows, rows.dropFirst()).allSatisfy { abs($0.maxY - $1.minY) < 0.5 && $0.minX == $1.minX && $0.width == $1.width }
+        record("\(step) one-list", stacked && rows.allSatisfy { $0.height >= 56 }, "\(rows.map(\.integral))")
         if kind == .finding {
             let field = frame("new-tab-find")
             record("\(step) field-shows", area.contains(field.insetBy(dx: 0.5, dy: 0.5)), "field \(field.integral) area \(area.integral)")
         }
-        // No blank stretch: what the area shows starts at the content's top
-        // or runs on to its end.
-        let first = parts.first!.1, last = parts.last!.1
-        let fits = first.minY >= area.minY - 0.5 && last.maxY <= area.maxY + 0.5
-        let margin: CGFloat = 12.5
-        let sane = fits || (last.maxY >= area.maxY - margin && first.minY <= area.minY + margin) || (first.minY < area.minY && last.maxY >= area.maxY - margin)
-        // Typed into, the finder's list runs on under its field to the end.
-        if kind != .finding { record("\(step) no-blank", sane, "first \(first.integral) last \(last.integral) area \(area.integral)") }
         shot(step)
     }
 
-    /// Scrolled to its end, the last card shows whole and the Starts moved
+    /// Scrolled to its end, the last row shows whole and the Starts moved
     /// with it; scrolled back, the Starts are at the top again. A short
     /// area takes a few drags each way, as it would a finger.
     private func scrollCheck(_ step: String) {
         let area = frame("new-tab-area")
-        let thread0 = frame("new-tab-thread"), last0 = frame("new-tab-go-activity")
+        let thread0 = frame("new-tab-thread"), last0 = frame("new-tab-go-files")
         guard last0.isNull || last0.maxY > area.maxY + 0.5 || thread0.minY < area.minY - 0.5 else {
             record("\(step) all-fits", true, "no scroll needed")
             return
         }
-        for _ in 0..<8 where !shows("new-tab-go-activity", in: area) { drag(in: area, up: true) }
-        let thread1 = frame("new-tab-thread"), last1 = frame("new-tab-go-activity")
+        for _ in 0..<8 where !shows("new-tab-go-files", in: area) { drag(in: area, up: true) }
+        let thread1 = frame("new-tab-thread"), last1 = frame("new-tab-go-files")
         shot(step + "-scrolled-end")
         // At the end its foot shows, and all of it unless it is taller than the area.
-        let end = !last1.isNull && abs(last1.maxY - (area.maxY - 12)) < 1 && last1.minY >= area.minY - max(0, last1.height - area.height + 12) - 0.5
-        record("\(step) end-reachable", shows("new-tab-go-activity", in: area) || end, "last \(last1.integral) area \(area.integral)")
-        // As one: the Starts and the last card a slot apart, as laid out.
+        let end = !last1.isNull && abs(last1.maxY - (area.maxY - 8)) < 1 && last1.minY >= area.minY - max(0, last1.height - area.height + 8) - 0.5
+        record("\(step) end-reachable", shows("new-tab-go-files", in: area) || end, "last \(last1.integral) area \(area.integral)")
+        // As one: the Starts and the last row as far apart, as laid out.
         let apart = { (starts: CGRect, last: CGRect) in last.minY - starts.minY }
         let together = thread0.isNull || last0.isNull || thread1.isNull || last1.isNull ? thread1.minY < thread0.minY || thread1.isNull : abs(apart(thread1, last1) - apart(thread0, last0)) < 0.5
         record("\(step) scrolls-as-one", together, "starts \(thread0.minY)→\(thread1.minY) last \(last0.minY)→\(last1.minY)")
@@ -192,7 +189,7 @@ final class NewTabMatrixUITests: XCTestCase {
         }
     }
 
-    /// A card, scrolled back into view first if it is out of it.
+    /// A row, scrolled back into view first if it is out of it.
     private func tap(_ id: String) {
         let area = frame("new-tab-area")
         if frame(id).minY < area.minY - 0.5 { drag(in: area, up: false); Thread.sleep(forTimeInterval: 0.7) }
@@ -209,7 +206,7 @@ final class NewTabMatrixUITests: XCTestCase {
     /// A slow finger the area's height, up or down, then a rest.
     private func drag(in area: CGRect, up: Bool) {
         for _ in 0..<2 {
-            // Between the cards' middles, clear of the back button.
+            // Clear of the back button.
             let x = max(area.minX + 20, area.midX - 150)
             // Clear of the screen's top edge, which is the system's.
             let top = max(area.minY + 8, 24), bottom = area.maxY - 8
