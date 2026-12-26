@@ -75,7 +75,7 @@ class NewTabFlowTest {
         rule.node(NewTabTags.item("channel-general")).assertExists()
 
         // Another page over it and back: the same page, its pick with it.
-        rule.runOnUiThread { nav.navigate(SettingsRoute) }
+        rule.runOnUiThread { nav.navigate(SettingsRoute()) }
         rule.waitForIdle()
         rule.runOnUiThread { nav.popBackStack() }
         waitForStart(NewTabStart.Channel, isSelected())
