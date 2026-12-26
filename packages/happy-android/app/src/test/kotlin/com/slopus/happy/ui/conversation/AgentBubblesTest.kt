@@ -138,7 +138,7 @@ class AgentBubblesTest {
         assertTrue(shown.runs.getValue(sticker.key).sticker)
         assertNull(shown.runs.getValue(sticker.key).ended)
         assertTrue("the words' run ends over it", shown.runs.getValue(said.single().key).ends)
-        assertEquals("where nothing draws stickers it is a tool's picture", true, AgentBubbles.of(rows, times).runs.getValue(sticker.key).work)
+        assertEquals("where nothing draws stickers it is a tool's picture", true, AgentBubbles.of(rows, times).runs.getValue(sticker.key).attachments)
 
         val ui = com.slopus.happy.ui.stickers.StickerFixtures.ui(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         rule.setHappyContent {
