@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -312,6 +313,7 @@ private fun press(change: androidx.compose.ui.input.pointer.PointerInputChange) 
  * 0.2 s. While [composing] under Thread, Go to's rows fade away and the list
  * is back at its top.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NewTabRoom(
     shown: NewTabShown,
@@ -403,6 +405,7 @@ private class NewTabHidesKeyboard(private val hide: () -> Unit) : NestedScrollCo
 }
 
 /** Keeps the field typed in between the header, [top] down, and [under] over the list's end; short of room for both, under the header. */
+@OptIn(ExperimentalFoundationApi::class)
 private class NewTabFieldInView(private val top: () -> Float, private val under: Float) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val over = offset - top()
