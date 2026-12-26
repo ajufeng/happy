@@ -145,14 +145,14 @@ enum ChatMediaPlan {
     static func draw(_ card: ArtifactCard, in frame: CGRect, standsAlone: Bool = false, environment: TextEnvironment?) -> (items: [ChatDrawItem], hit: ChatHit) {
         typealias C = ArtifactCardLayout
         typealias M = CardListMetrics
-        let layout = ArtifactCardLayout(frame: frame)
+        let layout = ArtifactCardLayout(frame: frame, bordered: !standsAlone)
         let scale = environment?.scale.multiplier ?? 1
         let artifact = card.artifact
         let radius = standsAlone ? MessageLayout.Metrics.messagingRadius : C.radius
         var items: [ChatDrawItem] = [.box(standsAlone
             ? ChatBox(frame: frame, fill: Palette.agentBubble, radius: radius, depth: Palette.bubbleDepth)
             : ChatBox(frame: frame, fill: Palette.cardFill, border: Palette.divider, borderWidth: C.border, radius: radius))]
-        let inner = radius - C.border
+        let inner = standsAlone ? radius : radius - C.border
         if let preview = card.preview {
             // As the Artifacts list's slot: a picture its shape or wider
             // fills it; a narrower one stands whole in the middle.

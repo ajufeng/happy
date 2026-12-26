@@ -308,7 +308,7 @@ final class AgentChatBubbleTests: XCTestCase {
                      pieces: [.artifact(artifact)], delivery: .sent, turn: "r", madeAt: Self.start)
         }
         let words = ChatItem(id: "a", role: .agent, pieces: [.text("Here it is.")], delivery: .sent, turn: "r", madeAt: Self.start)
-        let ended = ChatItem(id: "r:status", role: .turnEnd(.init(reason: "completed", durationMs: 12_000, tools: 1, copyText: nil)), delivery: .sent, turn: "r")
+        let ended = ChatItem(id: "r:status", role: .turnEnd(.init(reason: "completed", durationMs: 12_000, tools: 1, copyText: nil)), pieces: [], delivery: .sent, turn: "r")
         let items = [words, card("one"), card("two"), ended]
         let runs = ChatPlanner.runs(items, me: "steve", agents: true)
         XCTAssertEqual(runs.map(\.continues), [false, false, true, false])

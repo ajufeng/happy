@@ -989,9 +989,12 @@ public struct ArtifactCardLayout: Equatable, Sendable {
         border + slotHeight(width: width) + padding + titleHeight + lineGap + detailHeight + padding
     }
 
-    public init(frame: CGRect) {
+    /// `bordered`: false where the card has no border (`AgentCardLayout`):
+    /// its slot reaches the card's edges, and nothing under it moves.
+    public init(frame: CGRect, bordered: Bool = true) {
         typealias C = ArtifactCardLayout
         slot = CGRect(x: frame.minX + C.border, y: frame.minY + C.border, width: max(0, frame.width - 2 * C.border), height: C.slotHeight(width: frame.width))
+        if !bordered { slot = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: slot.maxY - frame.minY) }
         glyph = CGRect(x: slot.midX - C.glyph / 2, y: slot.midY - C.glyph / 2, width: C.glyph, height: C.glyph)
         let textWidth = max(0, frame.width - 2 * C.padding)
         title = CGRect(x: frame.minX + C.padding, y: slot.maxY + C.padding, width: textWidth, height: C.titleHeight)
