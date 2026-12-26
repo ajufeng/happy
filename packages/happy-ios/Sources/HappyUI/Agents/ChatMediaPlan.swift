@@ -102,6 +102,8 @@ enum ChatMediaPlan {
         var action: ChatRowAction
         /// A file's: its chip and detail follow its download.
         var file: Media? = nil
+        /// On the wallpaper, in no bubble: its ground is the bubbles'.
+        var standsAlone = false
     }
 
     /// A Happy link's card in an agent's message: its kind's glyph, what
@@ -123,11 +125,11 @@ enum ChatMediaPlan {
         return Card(glyph: .ionicons(glyph), title: preview.title ?? "", detail: detail, action: .openURL(preview.url))
     }
 
-    static func card(file media: Media) -> Card {
+    static func card(file media: Media, standsAlone: Bool = false) -> Card {
         Card(
             glyph: .ionicons("document-outline"), title: media.item.name,
             detail: Strings.fileDetail(kind: media.item.kind, mimeType: media.item.mimeType, size: media.item.size),
-            action: .openMedia(media.key), file: media
+            action: .openMedia(media.key), file: media, standsAlone: standsAlone
         )
     }
 
@@ -299,7 +301,8 @@ enum ChatMediaPlan {
             return .text(ChatTextLayout(NSAttributedString(string: text, attributes: attributes), width: frame.width, maxLines: 1), frame)
         }
         var items: [ChatDrawItem] = [
-            .box(ChatBox(frame: frame, fill: Palette.cardFill, border: Palette.divider, borderWidth: 1, radius: C.radius)),
+            .box(card.standsAlone ? ChatBox(frame: frame, fill: Palette.agentBubble, radius: C.radius, depth: Palette.bubbleDepth)
+                : ChatBox(frame: frame, fill: Palette.cardFill, border: Palette.divider, borderWidth: 1, radius: C.radius)),
             .box(ChatBox(frame: layout.chip, fill: Palette.cardChip, radius: C.chipRadius)),
             line(card.title, weight: .semiBold, size: 14, color: Palette.cardTitle, frame: layout.title),
         ]

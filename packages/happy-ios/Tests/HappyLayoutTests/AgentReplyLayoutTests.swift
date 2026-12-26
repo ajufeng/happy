@@ -100,6 +100,25 @@ final class AgentReplyLayoutTests: XCTestCase {
         assertRect(wide.card, CGRect(x: 220, y: 4, width: 480, height: 200))
     }
 
+    /// Pictures and files stand between the bubbles, as wide as the widest
+    /// may be, the foot alone in a bubble under one that ends the message.
+    func testAttachmentsPartTheBubble() throws {
+        let words = MessageLayout.Part.markdown([.text(fixed(100, 24))])
+        let layout = AgentReplyLayout(width: 390, faces: false, tables: [words, .file, words, .file], time: CGSize(width: 50, height: 14), showsFace: false, top: 4, bottom: 4)
+        XCTAssertEqual(layout.bubbles.count, 3)
+        guard case .card(let first) = layout.parts[1], case .card(let last) = layout.parts[3] else { return XCTFail("no cards") }
+        for file in [first, last] {
+            XCTAssertEqual(file.minX, 20)
+            XCTAssertEqual(file.width, 358)
+            XCTAssertEqual(file.height, ResultCardLayout.height)
+        }
+        XCTAssertEqual(first.minY, layout.bubbles[0].frame.maxY + 8)
+        XCTAssertEqual(layout.bubbles[1].frame.minY, first.maxY + 8)
+        XCTAssertEqual(last.minY, layout.bubbles[1].frame.maxY + 8)
+        XCTAssertEqual(layout.bubbles[2].frame.minY, last.maxY + 8)
+        XCTAssertTrue(layout.bubbles[2].frame.contains(layout.time))
+    }
+
     /// How the turn ended sits at the foot's start on the time's line, and
     /// a short answer's bubble grows to keep both.
     func testHowTheTurnEndedSharesTheTimesLine() {

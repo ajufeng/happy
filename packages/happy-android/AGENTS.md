@@ -3137,6 +3137,9 @@ A finished activity's card (`ConversationRow.GenUi.activity`, the `python`
 call's) and an artifact's (`ConversationRow.Artifact`) are cards of their own
 in no bubble, never a card in a card, with no time (`AgentCardLane`, iOS
 `AgentCardLayout`); any other Gen UI card stays in the words' bubble.
+Pictures, recordings and files an agent shows are in no bubble either
+(`AttachmentLane`, iOS `attachments`): they stand on the wallpaper under their
+call's line, which keeps a quiet bubble of its own.
 
 **Tables in the agent's bubbles** are cards of their own (`TableCard`, iOS
 `MarkdownLayout.tableCard`): each parts the message's bubble (`WordsStack`),

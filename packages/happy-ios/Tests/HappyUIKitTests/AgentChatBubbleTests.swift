@@ -334,6 +334,37 @@ final class AgentChatBubbleTests: XCTestCase {
         XCTAssertEqual(boxes(plain[0]).first?.fill, Palette.cardFill, "without bubbles, as it was")
     }
 
+    /// Pictures and files a call showed are on the wallpaper under its
+    /// line, the only thing in a bubble; without bubbles, as they were.
+    func testWhatACallShowedIsInNoBubble() async throws {
+        func media(_ json: String) throws -> Media {
+            Media(toolCallId: "c", index: json.contains("image") ? 0 : 1, item: try JSONDecoder().decode(AgentWire.MediaItem.self, from: Data(json.utf8)))
+        }
+        let picture = try media(#"{"kind":"image","name":"walk.png","mimeType":"image/png","size":10,"width":1080,"height":1920}"#)
+        let file = try media(#"{"kind":"file","name":"report.pdf","mimeType":"application/pdf","size":10}"#)
+        let item = ChatItem(id: "c", role: .tool(.init(name: "show_file", status: "completed", presentation: .init(type: "media"))),
+                            pieces: [.gallery([picture], columns: 0), .file(file)], delivery: .sent, turn: "r", madeAt: Self.start)
+        var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+        key.bubbles = true
+        key.agentFace = .happy
+        let plan = try await unwrapped(ChatPlanner(syntax: CodeSyntaxService()).plans([item], key: key, copied: nil).first)
+        let boxes = plan.items.compactMap { if case .box(let box) = $0 { box } else { nil } }
+        let bubbles = boxes.filter { $0.radii != nil }
+        XCTAssertEqual(bubbles.map(\.fill), [Palette.quietBubble], "only the call's line")
+        let shown = try XCTUnwrap(plan.items.lazy.compactMap { if case .media(_, let frame) = $0 { frame } else { nil } }.first)
+        let card = try XCTUnwrap(boxes.first { $0.fill == Palette.agentBubble })
+        XCTAssertEqual(shown.minX, bubbles[0].frame.minX, accuracy: 0.01)
+        XCTAssertEqual(card.frame.minX, shown.minX, accuracy: 0.01)
+        XCTAssertGreaterThan(shown.minY, bubbles[0].frame.maxY)
+        XCTAssertGreaterThan(card.frame.minY, shown.maxY)
+        XCTAssertTrue(plan.hits.contains { if case .openMedia = $0.action { $0.frame == shown } else { false } })
+        let face = try XCTUnwrap(plan.items.lazy.compactMap { if case .face(_, let frame) = $0 { frame } else { nil } }.first)
+        XCTAssertEqual(face.maxY, card.frame.maxY, accuracy: 0.01)
+        key.bubbles = false
+        let plain = try await unwrapped(ChatPlanner(syntax: CodeSyntaxService()).plans([item], key: key, copied: nil).first)
+        XCTAssertFalse(plain.items.contains { if case .box(let box) = $0 { box.fill == Palette.agentBubble } else { false } })
+    }
+
     func testAnAgentsReplyEndsTheRun() {
         var items = items()
         items.insert(ChatItem(id: "a", role: .agent, pieces: [.text("Sure.")], delivery: .sent, time: Self.start + 40_000), at: 2)

@@ -216,6 +216,34 @@ class AgentBubblesTest {
         shot("bubbles-artifact-dark")
     }
 
+    private fun withMedia(): List<ConversationRow> {
+        val items = listOf(
+            com.slopus.happy.conversation.MediaItem("image", "walk.png", "image/png", 1080.0, 1350.0),
+            com.slopus.happy.conversation.MediaItem("file", "report.pdf", "application/pdf", null, null),
+        )
+        return (built(Message("m1", "user", written, listOf(Block.Text("Show me")))) +
+            built(Message("m2", "agent", written, listOf(Block.Text("Here they are."), Block.ToolCall("c1", "show_file", "completed", Presentation.Media(items)))))).asReversed()
+    }
+
+    @Test fun `pictures and files stand in no bubble, their call's line in its own`() {
+        val rows = withMedia()
+        val run = AgentBubbles.of(rows, times).runs.getValue(rows.first { it is ConversationRow.Media }.key)
+        assertEquals(listOf(true, false), listOf(run.attachments, run.work))
+        show(rows = rows)
+        val drawn = all(AgentBubbleTags.ATTACHMENTS).single()
+        assertDp("starts with the bubbles", 20.dp, drawn.left)
+        assertDp("the widest", (PHONE_WIDTH - 12).dp, drawn.right)
+        assertEquals("the call's line", 1, all(AgentBubbleTags.WORK).size)
+        for (bubble in all(AgentBubbleTags.WORDS) + all(AgentBubbleTags.WORK)) assertTrue("in no bubble: $bubble $drawn", bubble.bottom <= drawn.top)
+        assertEquals("the call's line once", 1, all(TurnRowTags.TOOL).size)
+        shot("bubbles-media-light")
+    }
+
+    @Test fun `pictures and files, dark`() {
+        show(rows = withMedia(), dark = true)
+        shot("bubbles-media-dark")
+    }
+
     @Test fun `any other card stays in the words' bubble`() {
         show(rows = withCard("gen_ui"))
         assertEquals(0, all(AgentBubbleTags.CARD).size)
