@@ -3,7 +3,6 @@ package com.slopus.happy.ui.conversation
 import android.graphics.Insets
 import android.view.View
 import android.view.WindowInsets
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -68,20 +67,18 @@ internal class NewTabSample(private val privateTasks: Boolean = false, private v
     @Composable
     fun Page() {
         view = LocalView.current
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            ProvideWindowLayout {
-                ConversationScreen(
-                    ConversationState(created = false, loaded = true, newWork = NewWork(choice, bots = false, privateTasks = privateTasks)),
-                    ConversationScreenActions(onChoiceChange = { choice = it }),
-                    homeCards = if (!cards) null else HomeCardsShown(
-                        listOf(
-                            HomeCard("audit", "Audit the dependencies", "Find what is out of date", HomeCard.Icon.Emoji("🔍"), "Audit"),
-                            HomeCard("triage", "Triage the inbox", "Sort what came in overnight", HomeCard.Icon.Emoji("📥"), "Triage"),
-                        ),
+        ProvideWindowLayout(Modifier.fillMaxSize()) {
+            ConversationScreen(
+                ConversationState(created = false, loaded = true, newWork = NewWork(choice, bots = false, privateTasks = privateTasks)),
+                ConversationScreenActions(onChoiceChange = { choice = it }),
+                homeCards = if (!cards) null else HomeCardsShown(
+                    listOf(
+                        HomeCard("audit", "Audit the dependencies", "Find what is out of date", HomeCard.Icon.Emoji("🔍"), "Audit"),
+                        HomeCard("triage", "Triage the inbox", "Sort what came in overnight", HomeCard.Icon.Emoji("📥"), "Triage"),
                     ),
-                    newTab = shown(),
-                )
-            }
+                ),
+                newTab = shown(),
+            )
         }
     }
 

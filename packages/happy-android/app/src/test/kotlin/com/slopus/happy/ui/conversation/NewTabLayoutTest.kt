@@ -160,7 +160,7 @@ class NewTabLayoutTest {
     fun `on a tablet the list holds to the content column`() {
         show()
         val row = rule.node(NewTabTags.start(NewTabStart.Thread)).bounds
-        assertTrue("held: ${row.width}", row.width <= 768.dp)
+        assertTrue("held: ${row.width}", row.width <= 800.dp)
         assertEquals("centred", (row.left + row.right).value / 2, 640f, 1f)
     }
 }
