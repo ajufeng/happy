@@ -71,24 +71,28 @@ extension ChatPlanner {
                            revealable: body.revealable, selection: body.selection?.lifting(shape), holdsReactions: layout.reactions != nil)
     }
 
-    /// A finished activity's card with Always use bubbles: a card of its
-    /// own where the agent's bubbles start (`AgentCardLayout`), raised as
-    /// they are, in none of them and with no time under it.
-    static func activityCard(_ item: ChatItem, key: Key, syntax: CodeSyntaxService) -> ChatRowPlan {
+    /// A finished activity's card, or an artifact's, with Always use
+    /// bubbles: a card of its own where the agent's bubbles start
+    /// (`AgentCardLayout`), raised as they are, in none of them and with no
+    /// time under it.
+    static func standingCard(_ item: ChatItem, key: Key, syntax: CodeSyntaxService) -> ChatRowPlan {
         let author = item.opensAgent ? key.author : nil
         let name = author.map { Self.authorName($0, color: Palette.agentName, in: key.environment) }
         let margins = MessageLayout.runMargins(continues: item.continues, endsRun: item.endsRun)
         let width = AgentCardLayout.cardWidth(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces)
         var placed: AgentCardLayout?
         let body = Self.body(item, key: key, syntax: syntax, proposals: [:], inner: width, standsAlone: true) { parts in
-            let height = parts.reduce(0) { total, part in if case .page(let height) = part { total + height } else { total } }
+            let height = item.isArtifactCard ? ArtifactCardLayout.height(width: width)
+                : parts.reduce(0) { total, part in if case .page(let height) = part { total + height } else { total } }
             let layout = AgentCardLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces, name: name?.layout(width: width).size,
                                          height: height, showsFace: item.closesAgent, top: margins.top, bottom: margins.bottom)
             placed = layout
-            return layout.message
+            return item.isArtifactCard ? layout.artifactMessage : layout.message
         }
         guard let layout = placed else { return body }
-        var items: [ChatDrawItem] = [.box(ChatBox(frame: layout.card, fill: Palette.agentBubble, radius: MessageLayout.Metrics.messagingRadius, depth: Palette.bubbleDepth))]
+        // An artifact's card draws its own ground (`ChatMediaPlan.draw`).
+        var items: [ChatDrawItem] = item.isArtifactCard ? []
+            : [.box(ChatBox(frame: layout.card, fill: Palette.agentBubble, radius: MessageLayout.Metrics.messagingRadius, depth: Palette.bubbleDepth))]
         if let name, let frame = layout.name { items.append(.text(name.layout(for: frame), frame)) }
         items += body.items
         if let signature = key.signature, let face = layout.face { items.append(.face(signature, frame: face)) }
@@ -170,17 +174,17 @@ extension ChatPlanner.Key {
 
 extension ChatItem {
     /// Which of the agent's bubbles a row is in with Always use bubbles.
-    /// A sticker and a finished activity's card are in none, and so end the
+    /// A sticker and a card that stands alone are in none, and so end the
     /// run of bubbles before them, but they are the agent's: the face goes
     /// beside one where it is the last.
-    enum AgentBubble { case words, work, sticker, activity }
+    enum AgentBubble { case words, work, sticker, card }
 
     /// Its words, or a card that is the reply itself; its work; a sticker;
-    /// a finished activity's card; nil for anything else.
+    /// a card that stands alone; nil for anything else.
     var agentBubble: AgentBubble? {
         switch role {
         case .agent where isSticker, .tool where isSticker: .sticker
-        case .tool where isActivityCard: .activity
+        case .tool where standsAlone: .card
         case .agent, .question, .failure, .unreadable: .words
         case .tool: isReplyCard ? .words : .work
         case .section, .thinking, .collaborator, .trace, .turnEnd: .work
@@ -192,12 +196,22 @@ extension ChatItem {
     /// The agent's words, or a card or sticker that is its reply: what can say when, and a bubble how its turn ended.
     var isAnswer: Bool {
         guard !pieces.isEmpty else { return false }
-        return role == .agent || (isReplyCard && !isActivityCard) || isSticker
+        return role == .agent || (isReplyCard && !standsAlone) || isSticker
     }
 
     /// Stickers and nothing else, drawn with no bubble and no call's line.
     var isSticker: Bool {
         !pieces.isEmpty && pieces.allSatisfy { if case .sticker = $0 { true } else { false } }
+    }
+
+    /// A finished activity's card or an artifact's: a card already, so it
+    /// has no bubble around it with Always use bubbles.
+    var standsAlone: Bool { isActivityCard || isArtifactCard }
+
+    /// An artifact a call made or changed: its card and nothing else.
+    var isArtifactCard: Bool {
+        guard case .tool = role, pieces.count == 1, case .artifact = pieces[0] else { return false }
+        return true
     }
 
     /// The final card of an activity the agent finished: the server shows it

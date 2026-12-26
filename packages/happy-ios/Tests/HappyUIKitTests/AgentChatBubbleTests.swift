@@ -298,6 +298,42 @@ final class AgentChatBubbleTests: XCTestCase {
         XCTAssertGreaterThan(held.minX, alone.minX)
     }
 
+    /// An artifact is a card already: it stands on the wallpaper as wide as
+    /// the widest bubble and raised as they are, in none of them. The words
+    /// before it keep their time, and how the turn ended keeps its row.
+    func testAnArtifactsCardIsInNoBubble() async throws {
+        let artifact = Artifact(id: "art", version: 1, type: "html", title: "Motion Lab", followsLatest: true)
+        func card(_ id: String) -> ChatItem {
+            ChatItem(id: id, role: .tool(.init(name: "create_artifact", status: "completed", presentation: .init(type: "artifact"))),
+                     pieces: [.artifact(artifact)], delivery: .sent, turn: "r", madeAt: Self.start)
+        }
+        let words = ChatItem(id: "a", role: .agent, pieces: [.text("Here it is.")], delivery: .sent, turn: "r", madeAt: Self.start)
+        let ended = ChatItem(id: "r:status", role: .turnEnd(.init(reason: "completed", durationMs: 12_000, tools: 1, copyText: nil)), delivery: .sent, turn: "r")
+        let items = [words, card("one"), card("two"), ended]
+        let runs = ChatPlanner.runs(items, me: "steve", agents: true)
+        XCTAssertEqual(runs.map(\.continues), [false, false, true, false])
+        XCTAssertEqual(runs.map { $0.time != nil }, [true, false, false, false])
+        var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+        key.bubbles = true
+        let plans = await ChatPlanner(syntax: CodeSyntaxService()).plans(items, key: key, copied: nil)
+        XCTAssertEqual(plans.map(\.id), ["a", "one", "two", "r:status"])
+        func boxes(_ plan: ChatRowPlan) -> [ChatBox] { plan.items.compactMap { if case .box(let box) = $0 { box } else { nil } } }
+        for plan in plans[1...2] {
+            XCTAssertFalse(boxes(plan).contains { $0.radii != nil }, "in no bubble")
+            let ground = try XCTUnwrap(boxes(plan).first)
+            XCTAssertEqual(ground.frame.minX, MessageLayout.Metrics.plainEdge, accuracy: 0.01)
+            XCTAssertEqual(ground.frame.width, AgentCardLayout.cardWidth(width: 393, maxContentWidth: ContentWidth.maxWidth, faces: false), accuracy: 0.01)
+            XCTAssertEqual(ground.frame.height, ArtifactCardLayout.height(width: ground.frame.width), accuracy: 0.01)
+            XCTAssertEqual(ground.fill, Palette.agentBubble)
+            XCTAssertEqual(ground.depth, Palette.bubbleDepth)
+            XCTAssertNil(ground.border)
+            XCTAssertTrue(plan.hits.contains { if case .openArtifact = $0.action { $0.frame == ground.frame } else { false } })
+        }
+        key.bubbles = false
+        let plain = await ChatPlanner(syntax: CodeSyntaxService()).plans([card("one")], key: key, copied: nil)
+        XCTAssertEqual(boxes(plain[0]).first?.fill, Palette.cardFill, "without bubbles, as it was")
+    }
+
     func testAnAgentsReplyEndsTheRun() {
         var items = items()
         items.insert(ChatItem(id: "a", role: .agent, pieces: [.text("Sure.")], delivery: .sent, time: Self.start + 40_000), at: 2)

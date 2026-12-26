@@ -85,6 +85,8 @@ final class AgentReplyLayoutTests: XCTestCase {
         XCTAssertNil(plain.name)
         XCTAssertEqual(plain.size, CGSize(width: 390, height: 208))
         XCTAssertEqual(plain.message.parts, [.page(plain.card)])
+        XCTAssertEqual(plain.artifactMessage.parts, [.card(plain.card)])
+        XCTAssertEqual(plain.artifactMessage.size, plain.size)
         let faced = AgentCardLayout(width: 390, faces: true, name: CGSize(width: 60, height: 18), height: 200, showsFace: true, top: 4, bottom: 4)
         assertRect(faced.name, CGRect(x: 59, y: 4, width: 60, height: 18))
         assertRect(faced.card, CGRect(x: 48, y: 26, width: 330, height: 200))

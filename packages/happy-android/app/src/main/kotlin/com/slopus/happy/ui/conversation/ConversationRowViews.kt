@@ -359,7 +359,7 @@ private fun RowBody(row: ConversationRow, bubble: BubblePalette, actions: Conver
             run == null -> RowContent(row, bubble, actions, content)
             row is ConversationRow.Text -> TextRow(row, actions, content, run, reactions)
             run.sticker && row is ConversationRow.Media -> StickerRun(row, bubble, actions, content, run)
-            run.activity -> ActivityCardLane(run, content) { RowContent(row, bubble, actions, Modifier) }
+            run.card -> AgentCardLane(run, content) { RowContent(row, bubble, actions, Modifier) }
             run.work -> WorkBubble(run, content, hugs = !(row is ConversationRow.Section && row.live)) { RowContent(row, bubble, actions, Modifier) }
             else -> CardBubble(run, content, reactions) { RowContent(row, bubble, actions, Modifier) }
         }
@@ -1132,7 +1132,8 @@ internal fun rememberMediaBytes(ref: MediaRef, load: suspend (MediaRef) -> ByteA
  * tile colour), there from the first frame so the row never moves; under
  * it, 12 in, the title (16/20 semibold, up to 2 lines, "Untitled
  * artifact" without one) over the kind with the version a change made
- * (13/18 secondary). No chevron; a tap anywhere opens it.
+ * (13/18 secondary). No chevron; a tap anywhere opens it. With Always use
+ * bubbles it stands in none ([AgentCardLane]), on the ground that gives it.
  */
 @Composable
 private fun ArtifactCard(row: ConversationRow.Artifact, actions: ConversationRowActions, modifier: Modifier) {
@@ -1144,7 +1145,7 @@ private fun ArtifactCard(row: ConversationRow.Artifact, actions: ConversationRow
             .fillMaxWidth()
             .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)
             .clip(RoundedCornerShape(ConversationRowSpec.cardRadius))
-            .background(colors.surfaceHigh)
+            .background(LocalLinkGround.current ?: colors.surfaceHigh)
             .then(if (open != null) Modifier.clickable(role = Role.Button) { open(row) } else Modifier)
             .testTag(ConversationRowTags.ARTIFACT),
     ) {

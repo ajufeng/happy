@@ -327,7 +327,7 @@ actor ChatPlanner {
             // A direct Gen UI, or an artifact's card, is the reply itself: no
             // call's line over it. The call stays a step of the turn's trace.
             if item.isReplyCard {
-                if key.bubbles, item.isActivityCard { return Self.activityCard(item, key: key, syntax: syntax) }
+                if key.bubbles, item.standsAlone { return Self.standingCard(item, key: key, syntax: syntax) }
                 if key.bubbles { return Self.agentBubble(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets) }
                 if let author = key.author, item.opensAgent {
                     return Self.signedReply(item, by: author, key: key, syntax: syntax, proposals: proposals, widgets: widgets)
@@ -979,7 +979,7 @@ actor ChatPlanner {
             case (.card(let frame), .card(let drafted)):
                 card(drafted, frame)
             case (.card(let frame), .artifactCard(let drafted)):
-                let drawn = ChatMediaPlan.draw(drafted, in: frame, environment: environment)
+                let drawn = ChatMediaPlan.draw(drafted, in: frame, standsAlone: standsAlone, environment: environment)
                 items += drawn.items
                 hits.insert(drawn.hit, at: 0)
             case (.page(let frame), .genUIMessage(let embed)):

@@ -21,7 +21,7 @@ them, and a hold lifts the message with the channel's own actions
 
 The agents' chat draws as a channel does unless Settings › Appearance ›
 Always use bubbles is turned off (`LocalSettings.alwaysBubbles`,
-`ChatPlanner.Key.bubbles`): the agent's words, and a Gen UI or artifact card
+`ChatPlanner.Key.bubbles`): the agent's words, and a Gen UI card
 that is the reply itself, in another person's bubble (`agentBubble`,
 `AgentReplyLayout`), each table in them a card of its own between bubbles
 (`MarkdownLayout.tableCard`), one too wide scrolling across the whole screen,
@@ -29,8 +29,9 @@ through the safe area's sides (`ScreenStrip`);
 its work, tool calls and sections, a turn's fold
 control, thinking, in flat outlined ones in quieter colors (`quietBubble`,
 `QuietBubbleLayout`, `Palette.quietBubble`). A finished activity's
-card (`ChatItem.isActivityCard`, the `python` call's) is a card of its own in
-no bubble, with no time (`activityCard`, `AgentCardLayout`). How a turn ended is said at the
+card (`ChatItem.isActivityCard`, the `python` call's) and an artifact's
+(`ChatItem.isArtifactCard`) are cards of their own in no bubble, never a card in
+a card, with no time (`ChatItem.standsAlone`, `standingCard`, `AgentCardLayout`). How a turn ended is said at the
 foot of its answer's bubble, in small light italics (`endsInBubbles`); a turn
 that ended on anything else keeps a row for it. A question, a failure and a
 message that can't be displayed are in the words' bubble as well

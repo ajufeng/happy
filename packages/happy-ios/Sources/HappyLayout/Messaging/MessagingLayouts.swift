@@ -354,7 +354,7 @@ extension AgentReplyLayout {
 }
 
 /// A card of the agent's on the wallpaper, in no bubble (Always use
-/// bubbles): a finished activity's. It starts where the agent's bubbles do
+/// bubbles): a finished activity's, an artifact's. It starts where the agent's bubbles do
 /// and is as wide as the widest of them. `name`, an automation's, is over it
 /// where it opens the run.
 public struct AgentCardLayout: Equatable, Sendable {
@@ -387,6 +387,11 @@ public struct AgentCardLayout: Equatable, Sendable {
     /// Its card as an agent message's part, for what draws those.
     public var message: MessageLayout {
         MessageLayout(size: size, parts: [.page(card)], bubble: nil, text: nil, pictures: [], status: nil)
+    }
+
+    /// The same where the card is an artifact's (`ArtifactCardLayout`).
+    public var artifactMessage: MessageLayout {
+        MessageLayout(size: size, parts: [.card(card)], bubble: nil, text: nil, pictures: [], status: nil)
     }
 }
 
