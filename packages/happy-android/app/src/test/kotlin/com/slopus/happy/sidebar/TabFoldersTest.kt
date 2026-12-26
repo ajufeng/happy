@@ -160,6 +160,7 @@ class TabFoldersTest {
         loaded = true,
         rows = listOf(
             AgentFeedRow.Section(AgentFeedSection.Places),
+            AgentFeedRow.Feed(0),
             AgentFeedRow.Inbox(0),
             AgentFeedRow.Section(AgentFeedSection.Channels),
             AgentFeedRow.Channel("c", "general"),
@@ -184,7 +185,7 @@ class TabFoldersTest {
         val open = homeLayoutSections(start.home, blocks, folders, setOf("f1"))
         assertEquals(listOf("nav:activity", "folder:f1", "task:2", "channel:c"), open[0].keys)
         assertEquals(mapOf("task:2" to "folder:f1", "channel:c" to "folder:f1"), open[0].nested)
-        val rows = homeLayoutItems(open, blocks, places = false).filterIsInstance<AgentHomeItem.Row>()
+        val rows = homeLayoutItems(open, blocks).filterIsInstance<AgentHomeItem.Row>()
         assertEquals(listOf(false, false, true, true), rows.take(4).map { it.nested })
         val row = blocks.blocks.getValue("folder:f1").single() as AgentFeedRow.TabFolder
         assertEquals(AgentFeedRow.TabFolder("f1", "Launch", null, expanded = true, count = 2), row)
