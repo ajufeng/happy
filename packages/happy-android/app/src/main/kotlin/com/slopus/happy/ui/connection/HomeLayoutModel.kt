@@ -150,9 +150,9 @@ data class HomeLayoutBlocks(
     }
 }
 
-/** Every item key [spaces] place: in a widget, the recents or a split. */
-fun sidebarPlaced(spaces: List<SidebarSpace>): Set<String> =
-    spaces.flatMapTo(LinkedHashSet()) { space -> space.recents + space.widgets.flatMap { it.items } + space.splits.flatMap { it.items } }
+/** Every item key [spaces] place: in a widget, the recents, a split or one of their [folders]. */
+fun sidebarPlaced(spaces: List<SidebarSpace>, folders: List<SidebarFolder> = emptyList()): Set<String> =
+    spaces.flatMapTo(LinkedHashSet()) { space -> space.recents + space.widgets.flatMap { it.items } + space.splits.flatMap { it.items } } + folders.flatMap { it.items }
 
 /**
  * The rows of [placed] entries that are none of home's own: an artifact

@@ -1225,8 +1225,8 @@ private fun SignedInAgentHome(
     val widgets by session.widgets.state.collectAsStateWithLifecycle()
     // A Happy Cloud server's projects are its tabs too, where its config turns them on.
     val serverProjects = (session.serverProjects?.projects ?: remember { kotlinx.coroutines.flow.MutableStateFlow(null) }).collectAsStateWithLifecycle().value
-    val sidebarSpaces = session.sidebarLayout.state.collectAsStateWithLifecycle().value.spaces
-    val placed = remember(sidebarSpaces) { sidebarPlaced(sidebarSpaces) }
+    val sidebarState = session.sidebarLayout.state.collectAsStateWithLifecycle().value
+    val placed = remember(sidebarState.spaces, sidebarState.folders) { sidebarPlaced(sidebarState.spaces, sidebarState.folders) }
     fun idsOf(kind: String) = placed.filter { it.startsWith("$kind:") }.map { it.substringAfter(':') }
     // A project the sidebar places that the list doesn't hold yet (an agent made it a moment ago, its `sidebar.updated`
     // ahead of `projects.changed`): the list is read again, so its tab shows.
