@@ -807,7 +807,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             privateTask = session.catalog.value.isPrivate(taskJson),
             homeCards = if (route.agentId == null || state.newWork != null) HomeCardsShown(homeCards, startingCard, startCard) else null,
             formTray = { if (formsAgent != null) com.slopus.happy.ui.forms.FormTray(formsPending, formTray) },
-            // The New Tab's cards on new work however it is opened: compose, or an empty draft task's own row in
+            // The New Tab's list on new work however it is opened: compose, or an empty draft task's own row in
             // Recent (left unsent, it stays there as "New Tab"), which is the same new work and asks the same.
             newTab = if (route.agentId == null || draft) rememberNewTab(graph, nav, session, entry, route.connectionId) else null,
             forwarding = forwarding,

@@ -34,10 +34,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * The New Tab page's cards and sends for new work opened at [entry]: the
+ * The New Tab page's list and sends for new work opened at [entry]: the
  * connection's channels, DMs with people and team, Go to's sections where the
- * connection has them, and Thread, Channel or DM as this phone last picked
- * ([AppGraph.newTabStart]). Whatever the page leads to takes its place on
+ * connection has them, and Thread, until Channel or DM is picked: this page's
+ * own, never remembered for the next. Whatever the page leads to takes its place on
  * the stack ([replace]): Back from there goes where the New Tab came from.
  */
 @Composable
@@ -49,11 +49,12 @@ internal fun rememberNewTab(
     connectionId: String,
 ): NewTabShown {
     val context = LocalContext.current
-    val saved by graph.newTabStart.start.collectAsStateWithLifecycle()
+    // This page's own, Thread each time one opens.
+    var picked by rememberSaveable { mutableStateOf(NewTabStart.Thread) }
     val source = session.messaging
     val list by remember(source) { source?.list ?: MutableStateFlow(null) }.collectAsStateWithLifecycle()
     val messaging = source != null && list?.available != false
-    val start = if (messaging) saved else NewTabStart.Thread
+    val start = if (messaging) picked else NewTabStart.Thread
     val feed by session.feed.collectAsStateWithLifecycle()
     val people by session.people.collectAsStateWithLifecycle()
     val catalog by session.catalog.collectAsStateWithLifecycle()
@@ -196,18 +197,18 @@ internal fun rememberNewTab(
 
     return NewTabShown(
         start = start,
-        onStart = { picked ->
+        onStart = {
             notice = null
-            graph.newTabStart.set(picked)
+            picked = it
         },
         messaging = messaging,
         goTo = goTo,
         channels = channels,
         dms = dms,
         target = target,
-        onTarget = { picked ->
+        onTarget = {
             notice = null
-            if (start == NewTabStart.Dm) dmTarget = picked else channelTarget = picked
+            if (start == NewTabStart.Dm) dmTarget = it else channelTarget = it
         },
         sending = sending,
         notice = notice,

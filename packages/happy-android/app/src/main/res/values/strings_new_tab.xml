@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The New Tab page (ui/conversation/NewTab.kt): Start's cards, the finders in their slot and the
+  The New Tab page (ui/conversation/NewTab.kt): the list's rows, the finders and the
   In: / To: row over the composer. Words agreed with desktop and iOS.
   Translated in values-*/ (AndroidStringsTranslatedTest).
 -->

@@ -1,6 +1,5 @@
 package com.slopus.happy.ui.conversation
 
-import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,7 +23,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.config.NewTabStart
-import com.slopus.happy.config.NewTabStartSetting
 import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.conversation.NewWork
 import com.slopus.happy.conversation.WorkChoice
@@ -42,14 +39,13 @@ import kotlinx.serialization.Serializable
 
 /**
  * Debug builds only: the New Tab page (the real [ConversationScreen] as new
- * work, with [NewTabCards] and [NewTabTargetRow]) over in-memory channels,
+ * work, with [NewTabRoom] and [NewTabTargetRow]) over in-memory channels,
  * DMs, people and a bot, pushed from a stand-in home; whatever it leads to
  * replaces it on the stack, as [rememberNewTab] does, so Back from there is
  * home. The destinations are stand-in pages saying where the tab went and
- * what it sent. Thread, Channel or DM is the phone's real
- * [NewTabStartSetting]. `adb shell am start -n
+ * what it sent. `adb shell am start -n
  * com.slopus.happy.dev/com.slopus.happy.ui.conversation.NewTabFixturesActivity`
- * (`--es newTab.start Thread|Channel|Dm` sets the saved pick first;
+ * (`--es newTab.start Channel|Dm` opens it on that pick rather than Thread;
  * `--ez newTab.open true` opens the New Tab over home at once).
  */
 class NewTabFixturesActivity : ComponentActivity() {
@@ -60,8 +56,7 @@ class NewTabFixturesActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val setting = NewTabStartSetting(getSharedPreferences(NewTabStartSetting.PREFS_NAME, Context.MODE_PRIVATE))
-        intent.getStringExtra("newTab.start")?.let { saved -> NewTabStart.entries.firstOrNull { it.name == saved }?.let(setting::set) }
+        val first = NewTabStart.entries.firstOrNull { it.name == intent.getStringExtra("newTab.start") } ?: NewTabStart.Thread
         val open = intent.getBooleanExtra("newTab.open", false)
         val privateTasks = intent.getBooleanExtra("newTab.private", false)
         val homeCards = intent.getBooleanExtra("newTab.cards", false)
@@ -85,7 +80,7 @@ class NewTabFixturesActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        page<FixtureNewTab> { entry -> NewTabPage(nav, entry, setting, privateTasks, homeCards) }
+                        page<FixtureNewTab> { entry -> NewTabPage(nav, entry, first, privateTasks, homeCards) }
                         page<FixtureDestination> { entry ->
                             val route = entry.toRoute<FixtureDestination>()
                             Screen(header = { StackHeader(route.title, onBack = { nav.popBackStack() }) }) {
@@ -103,8 +98,8 @@ class NewTabFixturesActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun NewTabPage(nav: NavHostController, entry: NavBackStackEntry, setting: NewTabStartSetting, privateTasks: Boolean, homeCards: Boolean) {
-        val start by setting.start.collectAsState()
+    private fun NewTabPage(nav: NavHostController, entry: NavBackStackEntry, first: NewTabStart, privateTasks: Boolean, homeCards: Boolean) {
+        var start by rememberSaveable { mutableStateOf(first) }
         var channel by rememberSaveable(stateSaver = NewTabTarget.saver) { mutableStateOf<NewTabTarget?>(null) }
         var dm by rememberSaveable(stateSaver = NewTabTarget.saver) { mutableStateOf<NewTabTarget?>(null) }
         fun replace(title: String, sent: String? = null) {
@@ -125,7 +120,7 @@ class NewTabFixturesActivity : ComponentActivity() {
         val target = if (start == NewTabStart.Dm) dm else channel
         val shown = NewTabShown(
             start = start,
-            onStart = setting::set,
+            onStart = { start = it },
             messaging = true,
             goTo = listOf(
                 NewTabGoTo("spaces", "Spaces", "Build and open apps", NewTabAnimation.Spaces, true) { replace("Spaces") },

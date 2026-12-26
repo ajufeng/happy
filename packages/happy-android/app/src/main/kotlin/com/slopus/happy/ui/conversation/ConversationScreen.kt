@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -75,6 +76,7 @@ import com.slopus.happy.conversation.NewWork
 import com.slopus.happy.conversation.ScrollPlace
 import com.slopus.happy.conversation.WorkChoice
 import com.slopus.happy.ui.chat.NewWorkChoicePanel
+import com.slopus.happy.ui.chat.NewWorkSpec
 import com.slopus.happy.ui.chat.NewWorkRoom
 import com.slopus.happy.ui.chat.art
 import com.slopus.happy.ui.chat.MessageCallbacks
@@ -494,7 +496,7 @@ fun ConversationScreen(
         composerPictures?.state?.images?.addAll(taken)
         shared.onTaken(shared.files.size - taken.size)
     }
-    // The New Tab's cards and row, while the page is still new work; they go as its block does.
+    // The New Tab's list and row, while the page is still new work; they go as its block does.
     val tab = newTab?.takeIf { state.newWork != null }
     val tabScope = rememberCoroutineScope()
     // The room under the bar, for whether the In: / To: row fits over the composer with the keyboard up.
@@ -519,7 +521,7 @@ fun ConversationScreen(
     val dockHeight = with(LocalDensity.current) { dock.toDp() }
     // Return in new work's name: on to the composer.
     var nameReturns by remember { mutableIntStateOf(0) }
-    // The composer open (focused, or holding words or pictures): the New Tab's Go to cards step back.
+    // The composer open (focused, or holding words or pictures): the New Tab's Go to rows step back.
     var composerOpen by remember { mutableStateOf(false) }
     // An automaton's chat hides most of what its agent writes: a page that shows nothing isn't an empty chat yet.
     val seeking = automaton != null && state.loaded && state.rows.isEmpty() && state.hasMore && !state.olderFailed
@@ -576,7 +578,7 @@ fun ConversationScreen(
                 backdrop = wallpaper?.takeIf { !canvasShown }?.let { { drawRect(it) } },
                 // Only the transcript runs under the bar; the other states are held below the bar's foot.
                 feathered = phase == TranscriptPhase.Rows || canvasShown,
-                // The New Tab's cards scroll on under a clear header, to the top of the screen ([NewTabRoom]).
+                // The New Tab's list scrolls on under a clear header, to the top of the screen ([NewTabRoom]).
                 clear = tab != null && phase != TranscriptPhase.Rows,
                 bar = {
                     // One status line, under the title and nowhere else: the
@@ -626,7 +628,7 @@ fun ConversationScreen(
                         shown = state.created && state.newWork == null,
                         running = running,
                         locked = privateTask || automaton?.automaton?.restricted == true || state.newWork?.choice?.privacy?.private == true,
-                        // The New Tab's header is clear, its cards scrolling under Back.
+                        // The New Tab's header is clear, its list scrolling under Back.
                         floating = tab != null && phase != TranscriptPhase.Rows,
                         modifier = Modifier.liftBackdrop(lift, blur),
                     ) {
@@ -694,8 +696,8 @@ fun ConversationScreen(
                     val cardsWork = state.newWork?.takeIf { !it.bots && !it.choice.privacy.private }
                     val cardsShowing = remember { booleanArrayOf(false) }
                     if (state.newWork != null) cardsShowing[0] = cards != null && cardsWork != null
-                    // The New Tab's room holds either, from the top of the screen to the composer: its cards rest
-                    // under the header's measured foot and scroll on under it ([NewTabRoom]).
+                    // The New Tab is a list from the header's measured foot, scrolling on under it, to the composer
+                    // ([NewTabRoom]): the cards stand over it, or a private thread's timer; a shared one has nothing to say.
                     // The In: / To: row's room is the room's own foot ([NewTabRoom]): under Thread its scroll runs on over it.
                     val tabRoom = Modifier.keyboardPadding(keyboard, (dockHeight - NewTabSpec.target).coerceAtLeast(0.dp))
                     if (cards != null && cardsWork != null) {
@@ -704,17 +706,17 @@ fun ConversationScreen(
                             bottomPadding = dockHeight,
                             modifier = (if (newTab != null) Modifier else Modifier.riding(keyboard, 0.5f)).padding(top = barFoot).keyboardPadding(keyboard),
                             collapsedModifier = Modifier.padding(bottom = dockHeight),
-                            newTab = newTab?.let { tab -> { above -> NewTabRoom(tab, keyboard, Modifier.padding(bottom = (dockHeight - NewTabSpec.target).coerceAtLeast(0.dp)), aboveFillsBlock = false, headerBottom = headerFoot, composing = composerOpen, above = above) } },
+                            newTab = newTab?.let { tab -> { above -> NewTabRoom(tab, keyboard, Modifier.padding(bottom = (dockHeight - NewTabSpec.target).coerceAtLeast(0.dp)), headerBottom = headerFoot, composing = composerOpen, above = above) } },
                         )
                     } else if (!cardsShowing[0]) (state.newWork?.also { last[0] = it } ?: last[0])?.let { shown ->
                         if (newTab != null) {
-                            NewTabRoom(newTab, keyboard, tabRoom, visible = state.newWork != null, headerBottom = headerFoot, composing = composerOpen) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    com.slopus.happy.ui.chat.NewWorkArt(shown.choice.art)
-                                    Spacer(Modifier.height(com.slopus.happy.ui.chat.NewWorkSpec.artToKind))
+                            val overList: (@Composable () -> Unit)? = if (!shown.choice.privacy.private && !shown.bots) null else ({
+                                // Channel and DM have no use for it, but keep its room: a pick moves no row.
+                                Box((if (newTab.sendsElsewhere) Modifier.inert() else Modifier).padding(horizontal = NewWorkSpec.side).widthIn(max = NewWorkSpec.maxWidth)) {
                                     NewWorkChoicePanel(shown, onChange = actions.onChoiceChange, onReturn = { nameReturns++ })
                                 }
-                            }
+                            })
+                            NewTabRoom(newTab, keyboard, tabRoom, visible = state.newWork != null, headerBottom = headerFoot, composing = composerOpen, above = overList)
                         } else {
                             NewWorkRoom(state.newWork != null, Modifier.riding(keyboard, 0.5f).padding(top = barFoot).keyboardPadding(keyboard, dockHeight), art = shown.choice.art) {
                                 NewWorkChoicePanel(shown, onChange = actions.onChoiceChange, onReturn = { nameReturns++ })
@@ -806,7 +808,7 @@ fun ConversationScreen(
                                 val rowAlpha = remember(density) {
                                     {
                                         with(density) {
-                                            val most = rowTop - headerBottom - com.slopus.happy.ui.chat.NewWorkSpec.margin.roundToPx()
+                                            val most = rowTop - headerBottom - NewWorkSpec.margin.roundToPx()
                                             NewTabSpec.shown(most - keyboard.lift, most, NewTabSpec.fade.toPx())
                                         }
                                     }
@@ -818,7 +820,7 @@ fun ConversationScreen(
                                     modifier = Modifier
                                         .onGloballyPositioned { rowTop = it.positionInRoot().y.roundToInt() }
                                         .graphicsLayer { alpha = rowAlpha() }
-                                        // Under Thread it is empty room the cards scroll over: nothing to take a touch.
+                                        // Under Thread it is empty room the list scrolls over: nothing to take a touch.
                                         .then(if (rowGone && tab.sendsElsewhere) Modifier.untouched() else Modifier),
                                 )
                             }
